@@ -1,0 +1,94 @@
+/* Componentes compartidos por las tres plantillas base (admin, socio y profesional).
+   Usan los tokens de color definidos en cada base (--surface, --primary, etc.). */
+
+/* ---------- Tablas que en el celular se vuelven tarjetas ----------
+   Uso: <table class="table table-cards">. ui.js copia el texto de cada <th> al
+   data-label de sus celdas; la primera columna hace de título de la tarjeta y una
+   columna sin título (acciones) ocupa todo el ancho al final. */
+@media (max-width: 767.98px) {
+    .card:has(> .table-responsive > .table-cards),
+    .card:has(> .table-cards) { background: transparent; border: none; box-shadow: none; }
+    .table-responsive:has(> .table-cards) { overflow: visible; }
+    .table-cards, .table-cards tbody, .table-cards tr, .table-cards td { display: block; width: 100%; }
+    .table-cards { min-width: 0 !important; margin-bottom: 0; }
+    .table-cards thead { display: none; }
+    .table-cards td.td-vacia { display: none; }
+    .table-cards .td-valor { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; text-align: right; overflow-wrap: anywhere; }
+    .table-cards tbody tr {
+        background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+        padding: .35rem 1rem .6rem; margin-bottom: .6rem;
+    }
+    .table-cards tbody tr:hover > * { --bs-table-bg-state: transparent; }
+    .table-cards > :not(caption) > * > * { background: transparent; box-shadow: none; border: none; }
+    .table-cards td {
+        display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+        padding: .45rem 0 !important; text-align: right; min-height: 40px;
+    }
+    .table-cards td::before {
+        content: attr(data-label); flex-shrink: 0; text-align: left;
+        font-size: .8rem; font-weight: 600; color: var(--muted);
+    }
+    .table-cards td:not([data-label])::before, .table-cards td[data-label=""]::before { content: none; }
+    /* Primera celda: título de la tarjeta */
+    .table-cards td:first-child { justify-content: flex-start; text-align: left; font-weight: 600; border-bottom: 1px solid var(--border) !important; padding-bottom: .6rem !important; margin-bottom: .2rem; }
+    .table-cards td:first-child::before { content: none; }
+    /* Columna de acciones (sin título): botones a todo el ancho y tocables */
+    .table-cards td[data-label=""]:last-child, .table-cards td:not([data-label]):last-child {
+        justify-content: flex-end; flex-wrap: wrap; gap: .4rem; padding-top: .6rem !important;
+    }
+    .table-cards td:last-child .btn, .table-cards td:last-child form { min-height: 44px; }
+    .table-cards td:last-child .btn { display: inline-flex; align-items: center; justify-content: center; padding-left: .9rem; padding-right: .9rem; }
+    .table-cards td:last-child form .btn { width: 100%; }
+    .table-cards td.text-end { text-align: right; }
+    /* Fila de "no hay datos" */
+    .table-cards td[colspan] { display: block; text-align: center; border: none !important; }
+    .table-cards tr:has(> td[colspan]) { background: var(--surface); }
+}
+
+/* ---------- Panel que sube desde abajo (bottom sheet) ----------
+   Uso: <dialog class="sheet" id="x"><div class="sheet-box">…</div></dialog> y un
+   botón con data-sheet-abrir="x". En escritorio se muestra centrado. */
+.sheet { border: none; padding: 0; margin: 0; max-width: none; max-height: none; width: 100%; background: transparent; color: var(--text); }
+.sheet::backdrop { background: rgba(0, 0, 0, .6); }
+.sheet[open] { position: fixed; inset: auto 0 0 0; }
+.sheet-box {
+    background: var(--surface); border: 1px solid var(--border-strong); border-bottom: none; border-radius: 24px 24px 0 0;
+    padding: .5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); max-height: 88vh; overflow-y: auto;
+    animation: sheetIn .28s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.sheet-handle { width: 100%; height: 28px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.sheet-handle::before { content: ""; width: 44px; height: 5px; border-radius: 999px; background: var(--border-strong); }
+.sheet-title { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; text-transform: uppercase; margin: 0; }
+.sheet .btn, .sheet .form-control, .sheet .form-select { min-height: 48px; }
+@media (min-width: 768px) {
+    .sheet[open] { inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); height: fit-content; }
+    .sheet-box { border-radius: 24px; border-bottom: 1px solid var(--border-strong); padding-bottom: 1.5rem; }
+    .sheet-handle { display: none; }
+}
+
+/* Botón "Filtros" que abre el sheet en el celular; en escritorio los filtros se ven en línea. */
+.btn-filtros { min-height: 48px; display: inline-flex; align-items: center; gap: .4rem; }
+.btn-filtros .n { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Opciones grandes (radio o checkbox) dentro de un sheet */
+.opcion-sheet { display: flex; align-items: center; gap: .75rem; min-height: 56px; padding: 0 1rem; margin: 0; border-radius: 14px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-weight: 600; cursor: pointer; }
+.opcion-sheet input { width: 22px; height: 22px; accent-color: var(--primary); flex-shrink: 0; margin: 0; }
+.opcion-sheet:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.opcion-sheet:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- Esqueletos de carga ---------- */
+.skeleton { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 10px; }
+.skeleton::after {
+    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .06), transparent);
+    animation: shimmer 1.3s infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+.skeleton-line { height: 14px; margin: .45rem 0; }
+.skeleton-card { height: 84px; border-radius: 16px; margin-bottom: .6rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    .sheet-box, .skeleton::after { animation: none; }
+}

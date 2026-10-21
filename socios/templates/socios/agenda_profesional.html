@@ -91,20 +91,9 @@
         .ag-cita .ic { display: none; }
     }
 
-    /* Panel inferior (bottom sheet) con <dialog>: foco atrapado y Esc gratis */
-    .sheet { border: none; padding: 0; margin: 0; max-width: none; max-height: none; width: 100%; background: transparent; color: var(--text); }
-    .sheet::backdrop { background: rgba(0,0,0,.6); }
-    .sheet[open] { position: fixed; inset: auto 0 0 0; }
-    .sheet-box { background: var(--surface); border: 1px solid var(--border-strong); border-bottom: none; border-radius: 24px 24px 0 0;
-        padding: .5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); max-height: 88vh; overflow-y: auto;
-        animation: sheetIn .28s cubic-bezier(.2,.8,.2,1); }
-    @keyframes sheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
-    .sheet-handle { width: 100%; height: 28px; cursor: grab; display: flex; align-items: center; justify-content: center; touch-action: none; }
-    .sheet-handle::before { content: ""; width: 44px; height: 5px; border-radius: 999px; background: var(--border-strong); }
-    .sheet-title { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; text-transform: uppercase; margin: 0; }
+    /* El panel inferior (.sheet) viene de ui.css; aquí solo lo propio de la agenda. */
     .sheet-sub { color: var(--text-2); font-size: .95rem; }
-    .sheet .btn { min-height: 48px; border-radius: 14px; font-weight: 600; }
-    .sheet .form-control, .sheet .form-select { min-height: 48px; font-size: 1rem; }
+    .sheet .btn { border-radius: 14px; font-weight: 600; }
     .sheet-acciones { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
     .sheet-accion { min-height: 72px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; font-size: .85rem; font-weight: 600; width: 100%; }
@@ -119,12 +108,6 @@
     .chips-motivo { display: flex; gap: .4rem; flex-wrap: wrap; }
     .chips-motivo button { min-height: 44px; padding: 0 .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: .85rem; }
     .chips-motivo button:hover { border-color: var(--primary); color: var(--text); }
-    @media (min-width: 768px) {
-        .sheet[open] { inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); height: fit-content; }
-        .sheet-box { border-radius: 24px; border-bottom: 1px solid var(--border-strong); padding-bottom: 1.5rem; }
-        .sheet-handle { display: none; }
-    }
-    @media (prefers-reduced-motion: reduce) { .sheet-box { animation: none; } }
 </style>
 {% endblock %}
 
@@ -329,28 +312,8 @@
         });
     });
 
-    /* Bottom sheets */
-    function abrir(sheet) {
-        if (typeof sheet.showModal === 'function') sheet.showModal(); else sheet.setAttribute('open', '');
-    }
-    function cerrar(sheet) {
-        if (typeof sheet.close === 'function') sheet.close(); else sheet.removeAttribute('open');
-    }
-    document.querySelectorAll('.sheet').forEach(function (sheet) {
-        sheet.addEventListener('click', function (e) { if (e.target === sheet) cerrar(sheet); });
-        sheet.querySelectorAll('[data-cerrar]').forEach(function (b) { b.addEventListener('click', function () { cerrar(sheet); }); });
-        // Arrastrar hacia abajo desde la manilla para cerrar.
-        var handle = sheet.querySelector('.sheet-handle'), box = sheet.querySelector('.sheet-box'), y0 = null;
-        handle.addEventListener('pointerdown', function (e) { y0 = e.clientY; handle.setPointerCapture(e.pointerId); box.style.transition = 'none'; });
-        handle.addEventListener('pointermove', function (e) { if (y0 !== null) box.style.transform = 'translateY(' + Math.max(0, e.clientY - y0) + 'px)'; });
-        handle.addEventListener('pointerup', function (e) {
-            var dy = y0 === null ? 0 : e.clientY - y0;
-            y0 = null;
-            box.style.transition = 'transform .2s ease';
-            box.style.transform = '';
-            if (dy > 80) cerrar(sheet);
-        });
-    });
+    /* Abrir/cerrar, tocar afuera y arrastrar la manilla vienen de ui.js */
+    var abrir = window.sheetAbrir;
     function poner(sheet, campo, valor) {
         var el = sheet.querySelector('[data-campo="' + campo + '"]');
         if (el) el.textContent = valor || '';

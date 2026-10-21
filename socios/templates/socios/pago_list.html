@@ -13,13 +13,18 @@
 <div class="card stat-card mb-3">
     <div class="card-body py-2">
         <form method="get" class="row g-2 align-items-center">
-            <div class="col-sm-6 col-md-4">
+            <div class="col col-md-4">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                     <input type="text" name="q" value="{{ q }}" class="form-control border-start-0 ps-0" placeholder="RUT, nombre o apellido">
                 </div>
             </div>
-            <div class="col-sm-4 col-md-3">
+            <div class="col-auto d-md-none">
+                <button type="button" class="btn btn-outline-secondary btn-filtros" data-sheet-abrir="sheetFiltrosPagos">
+                    <i class="bi bi-sliders" aria-hidden="true"></i>Filtros{% if estado or con_comprobante %} <span class="n">{% if estado and con_comprobante %}2{% else %}1{% endif %}</span>{% endif %}
+                </button>
+            </div>
+            <div class="d-none d-md-block col-md-3">
                 <select name="estado" class="form-select">
                     <option value="">Todos los estados</option>
                     {% for value, label in estados %}
@@ -27,11 +32,11 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-auto form-check">
+            <div class="d-none d-md-block col-auto form-check">
                 <input type="checkbox" name="con_comprobante" value="1" id="con_comprobante" class="form-check-input" {% if con_comprobante %}checked{% endif %}>
                 <label for="con_comprobante" class="form-check-label small">Solo con comprobante</label>
             </div>
-            <div class="col-auto">
+            <div class="d-none d-md-block col-auto">
                 <button class="btn btn-outline-secondary" type="submit">Filtrar</button>
                 {% if q or estado or con_comprobante %}<a href="{% url 'pago_list' %}" class="btn btn-link text-muted">Limpiar</a>{% endif %}
             </div>
@@ -41,7 +46,7 @@
 
 <div class="card stat-card">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-cards table-hover align-middle mb-0">
             <thead>
                 <tr>
                     <th>Socio</th>
@@ -111,4 +116,24 @@
     </ul>
 </nav>
 {% endif %}
+
+<dialog class="sheet" id="sheetFiltrosPagos" aria-labelledby="sheetFiltrosPagosTitulo">
+    <form method="get" class="sheet-box d-flex flex-column gap-3">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <h2 class="sheet-title" id="sheetFiltrosPagosTitulo">Filtrar pagos</h2>
+        <input type="hidden" name="q" value="{{ q }}">
+        <fieldset class="d-flex flex-column gap-2">
+            <legend class="small text-muted mb-1">Estado</legend>
+            <label class="opcion-sheet"><input type="radio" name="estado" value="" {% if not estado %}checked{% endif %}><span>Todos</span></label>
+            {% for value, label in estados %}
+                <label class="opcion-sheet"><input type="radio" name="estado" value="{{ value }}" {% if estado == value %}checked{% endif %}><span>{{ label }}</span></label>
+            {% endfor %}
+        </fieldset>
+        <label class="opcion-sheet"><input type="checkbox" name="con_comprobante" value="1" {% if con_comprobante %}checked{% endif %}><span>Solo con comprobante</span></label>
+        <div class="d-flex gap-2">
+            <a href="{% url 'pago_list' %}" class="btn btn-outline-secondary flex-grow-1 d-inline-flex align-items-center justify-content-center">Limpiar</a>
+            <button type="submit" class="btn btn-primary flex-grow-1">Ver resultados</button>
+        </div>
+    </form>
+</dialog>
 {% endblock %}

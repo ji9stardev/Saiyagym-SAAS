@@ -3,6 +3,8 @@ from decimal import Decimal
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -677,6 +679,17 @@ class DocumentosPacienteTests(KinesiologiaTestBase):
         for d in DocumentoPaciente.objects.all():
             d.archivo.delete(save=False)
 
+    @staticmethod
+    def cerrar(resp):
+        """Cierra el archivo entregado (en Windows uno abierto no se puede borrar) sin que
+        la señal de fin de petición cierre la conexión a la base de datos del test."""
+        request_finished.disconnect(close_old_connections)
+        try:
+            resp.close()
+        finally:
+            request_finished.connect(close_old_connections)
+        return resp
+
     def subir(self, *archivos, tipo="examen"):
         return self.client.post(self.url, {"tipo_form": "documentos", "tipo_documento": tipo, "nota": "Rx rodilla", "archivos": list(archivos)})
 
@@ -699,9 +712,10 @@ class DocumentosPacienteTests(KinesiologiaTestBase):
         self.subir(SimpleUploadedFile("rx.png", self.PNG, "image/png"))
         doc = DocumentoPaciente.objects.get()
         ver = reverse("documento_ver", args=[doc.pk])
-        self.assertEqual(self.client.get(ver)["Content-Type"], "image/png")
+        resp = self.cerrar(self.client.get(ver))
+        self.assertEqual(resp["Content-Type"], "image/png")
         self.client.force_login(self.socio)  # el propio paciente puede verlo
-        self.assertEqual(self.client.get(ver).status_code, 200)
+        self.assertEqual(self.cerrar(self.client.get(ver)).status_code, 200)
         otro = Usuario.objects.create_user("33333333-3", "clave", nombre="Otro", apellido="Socio")
         self.client.force_login(otro)
         self.assertEqual(self.client.get(ver).status_code, 404)

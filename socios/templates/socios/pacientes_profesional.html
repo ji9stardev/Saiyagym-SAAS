@@ -21,25 +21,44 @@
     .a-sin_eval { background: rgba(161,161,170,.14); color: var(--text-2); }
     .a-vencido { background: rgba(248,113,113,.14); color: var(--danger); }
     tr.fila { cursor: pointer; }
+    @media (max-width: 767.98px) {
+        .pac-top { flex-direction: column; align-items: stretch !important; }
+        .buscar { min-height: 48px; }
+        .buscar input { width: 100%; font-size: 1rem; }
+        .panel { background: transparent; border: none; padding: 0; }
+    }
+    .filtro-opcion { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 56px; padding: 0 1rem;
+        border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
+    .filtro-opcion .n { color: var(--muted); font-weight: 500; }
+    .filtro-opcion.on { border-color: var(--primary); background: var(--primary-soft); }
+    .filtro-opcion .bi-check-lg { color: var(--primary); visibility: hidden; font-size: 1.2rem; }
+    .filtro-opcion.on .bi-check-lg { visibility: visible; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="pac">
-    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <header class="pac-top d-flex flex-wrap justify-content-between align-items-end gap-3">
         <div>
             <div class="text-muted small">{{ filas|length }} paciente{{ filas|length|pluralize }}</div>
             <h1 class="pac-title">Mis pacientes</h1>
         </div>
-        <label class="buscar">
+        <div class="d-flex gap-2">
+        <label class="buscar flex-grow-1">
             <i class="bi bi-search" aria-hidden="true"></i>
             <span class="visually-hidden">Buscar paciente</span>
             <input type="search" id="buscarPaciente" placeholder="Buscar por nombre o RUT" autocomplete="off">
         </label>
+        {% if filas %}
+            <button type="button" class="btn btn-outline-secondary btn-filtros d-md-none" data-sheet-abrir="sheetFiltros" aria-label="Filtrar pacientes">
+                <i class="bi bi-sliders" aria-hidden="true"></i><span id="filtroActual">Filtros</span>
+            </button>
+        {% endif %}
+        </div>
     </header>
 
     {% if filas %}
-        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filtrar pacientes">
+        <div class="d-none d-md-flex flex-wrap gap-2" role="group" aria-label="Filtrar pacientes">
             {% for clave, nombre, n in filtros %}
                 <button type="button" class="filtro {% if not clave %}on{% endif %}" data-filtro="{{ clave }}">{{ nombre }} · {{ n }}</button>
             {% endfor %}
@@ -47,7 +66,7 @@
 
         <section class="panel">
             <div class="table-responsive">
-                <table class="table align-middle mb-0" style="min-width: 820px;">
+                <table class="table table-cards align-middle mb-0" style="min-width: 820px;">
                     <thead>
                         <tr>
                             <th>Paciente</th>
@@ -101,6 +120,20 @@
         </section>
     {% endif %}
 </div>
+
+{% if filas %}
+<dialog class="sheet" id="sheetFiltros" aria-labelledby="sheetFiltrosTitulo">
+    <div class="sheet-box d-flex flex-column gap-2">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <h2 class="sheet-title mb-2" id="sheetFiltrosTitulo">Mostrar</h2>
+        {% for clave, nombre, n in filtros %}
+            <button type="button" class="filtro-opcion {% if not clave %}on{% endif %}" data-filtro="{{ clave }}" data-nombre="{{ nombre }}">
+                <span>{{ nombre }} <span class="n">· {{ n }}</span></span><i class="bi bi-check-lg" aria-hidden="true"></i>
+            </button>
+        {% endfor %}
+    </div>
+</dialog>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
@@ -120,10 +153,15 @@
         });
         if (vacio) vacio.classList.toggle('d-none', visibles > 0);
     }
-    document.querySelectorAll('.filtro').forEach(function (b) {
+    // Las píldoras (escritorio) y el panel inferior (celular) comparten data-filtro.
+    var etiqueta = document.getElementById('filtroActual');
+    document.querySelectorAll('[data-filtro]').forEach(function (b) {
         b.addEventListener('click', function () {
-            document.querySelectorAll('.filtro').forEach(function (x) { x.classList.toggle('on', x === b); });
             filtro = b.dataset.filtro;
+            document.querySelectorAll('[data-filtro]').forEach(function (x) { x.classList.toggle('on', x.dataset.filtro === filtro); });
+            if (etiqueta) etiqueta.textContent = filtro ? (b.dataset.nombre || b.textContent.split('·')[0].trim()) : 'Filtros';
+            var sheet = b.closest('dialog.sheet');
+            if (sheet) window.sheetCerrar(sheet);
             aplicar();
         });
     });
