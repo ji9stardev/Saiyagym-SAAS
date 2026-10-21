@@ -93,11 +93,13 @@ urlpatterns = [
 
     # Panel de profesionales
     path("panel-kinesiologo/", views.PanelKinesiologoView.as_view(), name="panel_kinesiologo"),
+    path("panel-kinesiologo/pacientes/", views.PacientesKinesiologoView.as_view(), name="pacientes_kinesiologo"),
     path("panel-kinesiologo/cliente/<int:pk>/", views.DetalleClienteKinesiologoView.as_view(), name="detalle_cliente_kinesiologo"),
     path("panel-kinesiologo/cliente/<int:pk>/sesion/", views.RegistrarSesionKineView.as_view(), name="registrar_sesion_kine"),
     path("panel-kinesiologo/cliente/<int:pk>/evolucion/", views.EvolucionKineView.as_view(), name="evolucion_kine"),
     path("panel-profesional/contacto/", views.ContactoProfesionalView.as_view(), name="contacto_profesional"),
     path("panel-nutricionista/", views.PanelNutricionistaView.as_view(), name="panel_nutricionista"),
+    path("panel-nutricionista/pacientes/", views.PacientesNutricionistaView.as_view(), name="pacientes_nutricionista"),
     path("panel-nutricionista/cliente/<int:pk>/", views.DetalleClienteNutricionistaView.as_view(), name="detalle_cliente_nutricionista"),
 
     # Personal (admin)

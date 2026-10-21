@@ -159,44 +159,12 @@
         {% endif %}
     </div>
 
-    <section class="panel">
-        <div class="panel-head">
-            <h2 class="panel-title">Mis pacientes</h2>
-        </div>
-        {% if contrataciones or saldos_kine %}
-            <div class="table-responsive">
-                <table class="table align-middle mb-0" style="min-width: 560px;">
-                    <thead>
-                        <tr>
-                            <th>Paciente</th>
-                            <th>Servicio</th>
-                            <th>Estado</th>
-                            <th><span class="visually-hidden">Acciones</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for s in saldos_kine %}
-                            <tr>
-                                <td class="fw-semibold">{{ s.cliente.nombre }} {{ s.cliente.apellido }}</td>
-                                <td class="text-muted">Kinesiología{% if request.user.rol != 'kinesiologo' %} con {{ s.kinesiologo.nombre }}{% endif %}</td>
-                                <td><span class="badge bg-{% if s.sesiones_disponibles > 1 %}success{% elif s.sesiones_disponibles == 1 %}warning{% else %}secondary{% endif %}">{{ s.sesiones_disponibles }} sesión{{ s.sesiones_disponibles|pluralize:"es" }} disponible{{ s.sesiones_disponibles|pluralize }}</span></td>
-                                <td class="text-end"><a href="{% url detalle_url_name s.cliente_id %}" class="small fw-semibold text-decoration-none">Ver ficha</a></td>
-                            </tr>
-                        {% endfor %}
-                        {% for c in contrataciones %}
-                            <tr>
-                                <td class="fw-semibold">{{ c.usuario.nombre }} {{ c.usuario.apellido }}</td>
-                                <td class="text-muted">{{ c.servicio.nombre }} · desde {{ c.fecha_solicitud|date:"j M Y" }}</td>
-                                <td><span class="badge bg-{{ c.estado|estado_color }}">{{ c.get_estado_display }}</span></td>
-                                <td class="text-end"><a href="{% url detalle_url_name c.usuario_id %}" class="small fw-semibold text-decoration-none">Ver ficha</a></td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% else %}
-            {% include "socios/_empty_state.html" with icon="bi-people" text="Aún no tienes pacientes inscritos." %}
-        {% endif %}
-    </section>
+    <a href="{% url 'pacientes_kinesiologo' %}" class="panel text-decoration-none d-flex flex-row align-items-center justify-content-between gap-3" style="color: var(--text);">
+        <span class="d-flex align-items-center gap-3">
+            <i class="bi bi-people" style="font-size: 1.5rem; color: var(--primary);" aria-hidden="true"></i>
+            <span><span class="d-block fw-semibold">Mis pacientes</span><span class="d-block small text-muted">Busca, filtra y abre la ficha de cada paciente.</span></span>
+        </span>
+        <span class="small fw-semibold" style="color: var(--primary-dark);">Ver pacientes →</span>
+    </a>
 </div>
 {% endblock %}

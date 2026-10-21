@@ -85,7 +85,7 @@
 
 {% block content %}
 <div class="ficha">
-    <div class="small text-muted"><a href="{% url panel_url_name %}" class="text-decoration-none">Mi panel</a> / {{ socio.nombre }} {{ socio.apellido }}</div>
+    <div class="small text-muted"><a href="{% if es_kine %}{% url 'pacientes_kinesiologo' %}{% else %}{% url 'pacientes_nutricionista' %}{% endif %}" class="text-decoration-none">Pacientes</a> / {{ socio.nombre }} {{ socio.apellido }}</div>
 
     <header class="ficha-head">
         <span class="ficha-avatar">{{ socio|initials }}</span>

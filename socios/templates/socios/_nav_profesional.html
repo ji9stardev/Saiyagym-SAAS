@@ -2,11 +2,13 @@
 {% with url_name=request.resolver_match.url_name %}
 {% if user.rol == 'kinesiologo' or user.rol != 'nutricionista' and 'kine' in url_name %}
     {% url 'panel_kinesiologo' as panel_url %}
+    {% url 'pacientes_kinesiologo' as pacientes_url %}
     {% with es_kine=True tag="KINE" %}
     {% include "socios/_nav_profesional_items.html" %}
     {% endwith %}
 {% else %}
     {% url 'panel_nutricionista' as panel_url %}
+    {% url 'pacientes_nutricionista' as pacientes_url %}
     {% with es_kine=False tag="NUTRI" %}
     {% include "socios/_nav_profesional_items.html" %}
     {% endwith %}

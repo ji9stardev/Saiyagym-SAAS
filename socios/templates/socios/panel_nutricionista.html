@@ -136,29 +136,13 @@
         </section>
     </div>
 
-    <section class="panel">
-        <h2 class="panel-title">Mis pacientes</h2>
-        {% if pacientes_filas %}
-            <div class="table-responsive">
-                <table class="table align-middle mb-0" style="min-width: 720px;">
-                    <thead><tr><th>Paciente</th><th>Última evaluación</th><th>Plan vigente</th><th>Próxima cita</th><th><span class="visually-hidden">Acciones</span></th></tr></thead>
-                    <tbody>
-                        {% for f in pacientes_filas %}
-                            <tr>
-                                <td class="fw-semibold">{{ f.socio.nombre }} {{ f.socio.apellido }}</td>
-                                <td class="text-muted">{% if f.eval %}{{ f.eval.fecha|date:"j M" }}{% if f.eval.peso_kg %} · {{ f.eval.peso_kg }} kg{% endif %}{% if f.eval.imc %} · IMC {{ f.eval.imc }}{% endif %}{% else %}<span style="color: var(--warning);">Sin evaluación</span>{% endif %}</td>
-                                <td class="text-muted">{% if f.plan %}{{ f.plan.kcal_meta }} kcal · {{ f.plan.fecha|date:"j M" }}{% else %}—{% endif %}</td>
-                                <td class="text-muted">{% if f.proxima %}{{ f.proxima|date:"D j M" }}{% if f.proxima_hora %}, {{ f.proxima_hora|time:"H:i" }}{% endif %}{% else %}—{% endif %}</td>
-                                <td class="text-end"><a href="{% url 'detalle_cliente_nutricionista' f.socio.pk %}" class="small fw-semibold text-decoration-none">Ver ficha</a></td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% else %}
-            {% include "socios/_empty_state.html" with icon="bi-people" text="Aún no tienes pacientes con el servicio confirmado." %}
-        {% endif %}
-    </section>
+    <a href="{% url 'pacientes_nutricionista' %}" class="panel text-decoration-none d-flex flex-row align-items-center justify-content-between gap-3" style="color: var(--text);">
+        <span class="d-flex align-items-center gap-3">
+            <i class="bi bi-people" style="font-size: 1.5rem; color: var(--primary);" aria-hidden="true"></i>
+            <span><span class="d-block fw-semibold">Mis pacientes</span><span class="d-block small text-muted">Busca, filtra y abre la ficha de cada paciente.</span></span>
+        </span>
+        <span class="small fw-semibold" style="color: var(--primary-dark);">Ver pacientes →</span>
+    </a>
 </div>
 {% endblock %}
 

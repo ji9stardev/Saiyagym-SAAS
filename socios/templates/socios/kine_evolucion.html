@@ -40,7 +40,7 @@
 
 {% block content %}
 <div class="evo">
-    <div class="small text-muted"><a href="{% url 'panel_kinesiologo' %}" class="text-decoration-none">Mi panel</a> / <a href="{% url 'detalle_cliente_kinesiologo' socio.pk %}" class="text-decoration-none">{{ socio.nombre }} {{ socio.apellido }}</a> / Evolución</div>
+    <div class="small text-muted"><a href="{% url 'pacientes_kinesiologo' %}" class="text-decoration-none">Pacientes</a> / <a href="{% url 'detalle_cliente_kinesiologo' socio.pk %}" class="text-decoration-none">{{ socio.nombre }} {{ socio.apellido }}</a> / Evolución</div>
     <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
         <h1 class="evo-title">Evolución de {{ socio.nombre }}</h1>
         <div class="d-flex gap-2 flex-wrap">

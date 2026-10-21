@@ -111,7 +111,18 @@ class PanelYSesionesKineTests(KinesiologiaTestBase):
     def test_panel_lista_clientes_con_saldo(self):
         resp = self.client.get(reverse("panel_kinesiologo"))
         self.assertEqual(resp.context["total_clientes"], 1)
+        self.assertContains(resp, reverse("pacientes_kinesiologo"))
+
+    def test_pacientes_lista_con_ficha_y_alerta_de_pack(self):
+        resp = self.client.get(reverse("pacientes_kinesiologo"))
         self.assertContains(resp, reverse("detalle_cliente_kinesiologo", args=[self.socio.pk]))
+        fila = resp.context["filas"][0]
+        self.assertEqual(fila["socio"], self.socio)
+        self.assertIn("renovar", fila["claves"])
+
+    def test_socio_no_entra_a_pacientes(self):
+        self.client.force_login(self.socio)
+        self.assertEqual(self.client.get(reverse("pacientes_kinesiologo")).status_code, 302)
 
     def test_registrar_sesion_descuenta_y_no_baja_de_cero(self):
         url = reverse("registrar_sesion_kine", args=[self.socio.pk])
@@ -507,3 +518,19 @@ class ContrasenaTests(TestCase):
         self.client.post(reverse("restablecer_contrasena", args=[otro.pk]))
         otro.refresh_from_db()
         self.assertTrue(otro.check_password("clave"))
+
+
+class PacientesNutricionistaTests(TestCase):
+    def test_alertas_sin_evaluacion_y_pauta_por_enviar(self):
+        nutri = Usuario.objects.create_user("44444444-4", "clave", nombre="Sofía", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
+        servicio = ServicioAdicional.objects.create(nombre="Nutrición", precio=20000, rol_profesional=Usuario.Rol.NUTRICIONISTA)
+        nueva = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Nueva")
+        evaluada = Usuario.objects.create_user("30000000-1", "clave", nombre="Bea", apellido="Evaluada")
+        for socio in (nueva, evaluada):
+            ContratacionServicio.objects.create(usuario=socio, servicio=servicio, estado=ContratacionServicio.Estado.CONFIRMADO)
+        EvaluacionNutricional.objects.create(socio=evaluada, profesional=nutri, peso_kg=Decimal("60"))
+        self.client.force_login(nutri)
+        resp = self.client.get(reverse("pacientes_nutricionista"))
+        claves = {f["socio"].nombre: f["claves"] for f in resp.context["filas"]}
+        self.assertIn("sin_eval", claves["Ana"])
+        self.assertIn("pauta", claves["Bea"])

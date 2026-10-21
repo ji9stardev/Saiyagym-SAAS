@@ -10,8 +10,13 @@
 </a>
 <ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del profesional">
     <li class="nav-item">
-        <a class="nav-link {% if url_name == 'panel_kinesiologo' or url_name == 'panel_nutricionista' or 'detalle_cliente' in url_name %}active{% endif %}" href="{{ panel_url }}">
+        <a class="nav-link {% if url_name == 'panel_kinesiologo' or url_name == 'panel_nutricionista' %}active{% endif %}" href="{{ panel_url }}">
             <i class="bi bi-grid-1x2"></i>Mi panel
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'pacientes_' in url_name or 'detalle_cliente' in url_name or url_name == 'registrar_sesion_kine' or url_name == 'evolucion_kine' %}active{% endif %}" href="{{ pacientes_url }}">
+            <i class="bi bi-people"></i>Pacientes
         </a>
     </li>
     {% if es_kine %}

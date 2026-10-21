@@ -1779,6 +1779,100 @@ class ContactoProfesionalView(LoginRequiredMixin, View):
         return render(request, self.template_name, {"form": form})
 
 
+class PacientesProfesionalView(ProfesionalRequiredMixin, TemplateView):
+    """Lista de pacientes del profesional con buscador, filtros y alertas; desde aquí
+    se entra a la ficha de cada uno."""
+
+    template_name = "socios/pacientes_profesional.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        hoy = timezone.localdate()
+        usuario = self.request.user
+        es_kine = self.rol_requerido == Usuario.Rol.KINESIOLOGO
+        propio = usuario.rol == self.rol_requerido  # el admin en vista previa ve a todos
+
+        contrataciones = ContratacionServicio.objects.filter(servicio__rol_profesional=self.rol_requerido).exclude(
+            estado=ContratacionServicio.Estado.CANCELADO).select_related("servicio")
+        servicio_por_socio = {c.usuario_id: c for c in contrataciones.order_by("fecha_solicitud")}
+        saldos = {}
+        if es_kine:
+            qs = SaldoSesionesKinesiologia.objects.all()
+            if propio:
+                qs = qs.filter(kinesiologo=usuario)
+            saldos = {s.cliente_id: s for s in qs}
+        ids = set(servicio_por_socio) | set(saldos)
+
+        notas = NotaProfesional.objects.filter(socio__in=ids, profesional__rol=self.rol_requerido)
+        if propio:
+            notas = notas.filter(profesional=usuario)
+        ultima_nota = {}
+        for n in notas.order_by("fecha"):
+            ultima_nota[n.socio_id] = n
+        ultima_sesion, ultima_eval, ultimo_plan = {}, {}, {}
+        if es_kine:
+            sesiones = SesionKinesiologia.objects.filter(cliente__in=ids, asistio=True)
+            if propio:
+                sesiones = sesiones.filter(kinesiologo=usuario)
+            for s in sesiones.order_by("fecha"):
+                ultima_sesion[s.cliente_id] = s
+        else:
+            for ev in EvaluacionNutricional.objects.filter(socio__in=ids).order_by("fecha"):
+                ultima_eval[ev.socio_id] = ev
+            for plan in PlanNutricional.objects.filter(socio__in=ids).order_by("fecha"):
+                ultimo_plan[plan.socio_id] = plan
+
+        filas = []
+        for socio in Usuario.objects.filter(pk__in=ids).order_by("nombre", "apellido"):
+            nota, contratacion = ultima_nota.get(socio.pk), servicio_por_socio.get(socio.pk)
+            fechas = [d for d in (nota and nota.fecha, ultima_sesion.get(socio.pk) and ultima_sesion[socio.pk].fecha,
+                                  ultima_eval.get(socio.pk) and ultima_eval[socio.pk].fecha) if d]
+            ultima_atencion = max(fechas) if fechas else None
+            proxima = nota.proxima_cita if nota and nota.proxima_cita and nota.proxima_cita >= hoy else None
+            alertas = []
+            if es_kine:
+                saldo = saldos.get(socio.pk)
+                if saldo and saldo.sesiones_disponibles <= 1:
+                    alertas.append(("renovar", "Renovar pack"))
+            else:
+                ev, plan = ultima_eval.get(socio.pk), ultimo_plan.get(socio.pk)
+                if not ev:
+                    alertas.append(("sin_eval", "Sin evaluación"))
+                elif not plan or plan.fecha < ev.fecha:
+                    alertas.append(("pauta", "Pauta por enviar"))
+                if nota and nota.proxima_cita and nota.proxima_cita < hoy and (not ultima_atencion or ultima_atencion.date() < nota.proxima_cita):
+                    alertas.append(("vencido", "Control vencido"))
+            if not proxima and ultima_atencion:
+                alertas.append(("sin_cita", "Sin próxima cita"))
+            filas.append({
+                "socio": socio, "contratacion": contratacion, "ultima_atencion": ultima_atencion,
+                "proxima": proxima, "proxima_hora": nota.proxima_cita_hora if proxima else None,
+                "saldo": saldos.get(socio.pk), "eval": ultima_eval.get(socio.pk), "plan": ultimo_plan.get(socio.pk),
+                "alertas": alertas, "claves": " ".join(c for c, _ in alertas),
+            })
+
+        filtros = [("", "Todos", len(filas))]
+        nombres = {"renovar": "Por renovar pack", "sin_cita": "Sin próxima cita", "sin_eval": "Sin evaluación",
+                   "pauta": "Pauta por enviar", "vencido": "Control vencido"}
+        orden = ["renovar", "sin_cita"] if es_kine else ["sin_eval", "pauta", "vencido", "sin_cita"]
+        for clave in orden:
+            filtros.append((clave, nombres[clave], sum(1 for f in filas if clave in f["claves"].split())))
+        context.update({
+            "filas": filas, "filtros": filtros, "es_kine": es_kine,
+            "detalle_url_name": "detalle_cliente_" + self.rol_requerido,
+            "titulo": "Mis pacientes",
+        })
+        return context
+
+
+class PacientesKinesiologoView(PacientesProfesionalView):
+    rol_requerido = Usuario.Rol.KINESIOLOGO
+
+
+class PacientesNutricionistaView(PacientesProfesionalView):
+    rol_requerido = Usuario.Rol.NUTRICIONISTA
+
+
 class PanelKinesiologoView(PanelProfesionalView):
     rol_requerido = Usuario.Rol.KINESIOLOGO
     titulo = "Panel del kinesiólogo"

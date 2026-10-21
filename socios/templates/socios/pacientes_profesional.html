@@ -1,0 +1,137 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}Mis pacientes - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .pac { display: flex; flex-direction: column; gap: 1.25rem; }
+    .pac-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.25rem; letter-spacing: .02em; text-transform: uppercase; }
+    .buscar { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .9rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+    .buscar input { border: 0; outline: none; background: transparent; color: var(--text); font-size: .92rem; width: 240px; }
+    .filtro { min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-weight: 600; font-size: .84rem; }
+    .filtro.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: .5rem 1rem 1rem; }
+    .pack { display: flex; align-items: center; gap: .5rem; min-width: 130px; }
+    .pack .barra { flex: 1; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+    .pack .barra span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+    .pack .barra span.poco { background: var(--warning); }
+    .alerta { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; margin: .1rem .2rem .1rem 0; white-space: nowrap; }
+    .a-renovar, .a-pauta { background: rgba(251,191,36,.14); color: var(--warning); }
+    .a-sin_cita { background: var(--primary-soft); color: #ff8a3d; }
+    .a-sin_eval { background: rgba(161,161,170,.14); color: var(--text-2); }
+    .a-vencido { background: rgba(248,113,113,.14); color: var(--danger); }
+    tr.fila { cursor: pointer; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pac">
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <div class="text-muted small">{{ filas|length }} paciente{{ filas|length|pluralize }}</div>
+            <h1 class="pac-title">Mis pacientes</h1>
+        </div>
+        <label class="buscar">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <span class="visually-hidden">Buscar paciente</span>
+            <input type="search" id="buscarPaciente" placeholder="Buscar por nombre o RUT" autocomplete="off">
+        </label>
+    </header>
+
+    {% if filas %}
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filtrar pacientes">
+            {% for clave, nombre, n in filtros %}
+                <button type="button" class="filtro {% if not clave %}on{% endif %}" data-filtro="{{ clave }}">{{ nombre }} · {{ n }}</button>
+            {% endfor %}
+        </div>
+
+        <section class="panel">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" style="min-width: 820px;">
+                    <thead>
+                        <tr>
+                            <th>Paciente</th>
+                            {% if es_kine %}<th>Pack</th>{% else %}<th>Última evaluación</th><th>Plan vigente</th>{% endif %}
+                            <th>Última atención</th>
+                            <th>Próxima cita</th>
+                            <th>Atención</th>
+                            <th><span class="visually-hidden">Acciones</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in filas %}
+                            {% url detalle_url_name f.socio.pk as ficha_url %}
+                            <tr class="fila" data-claves="{{ f.claves }}" data-buscar="{{ f.socio.nombre|lower }} {{ f.socio.apellido|lower }} {{ f.socio.rut|lower }}" data-href="{{ ficha_url }}">
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <span class="avatar-sm">{{ f.socio|initials }}</span>
+                                        <div>
+                                            <div class="fw-semibold">{{ f.socio.nombre }} {{ f.socio.apellido }}</div>
+                                            <div class="small text-muted">{{ f.socio.rut }}{% if f.contratacion and f.contratacion.estado == 'solicitado' %} · solicitud nueva{% endif %}</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                {% if es_kine %}
+                                    <td>
+                                        {% if f.saldo %}
+                                            <div class="pack">
+                                                <div class="barra"><span class="{% if f.saldo.sesiones_disponibles <= 1 %}poco{% endif %}" style="width: {% widthratio f.saldo.sesiones_disponibles 10 100 %}%;"></span></div>
+                                                <span class="small">{{ f.saldo.sesiones_disponibles }} disp.</span>
+                                            </div>
+                                        {% else %}<span class="text-muted">Sin pack</span>{% endif %}
+                                    </td>
+                                {% else %}
+                                    <td class="text-muted">{% if f.eval %}{{ f.eval.fecha|date:"j M" }}{% if f.eval.peso_kg %} · {{ f.eval.peso_kg }} kg{% endif %}{% if f.eval.imc %} · IMC {{ f.eval.imc }}{% endif %}{% else %}—{% endif %}</td>
+                                    <td class="text-muted">{% if f.plan %}{{ f.plan.kcal_meta }} kcal{% else %}—{% endif %}</td>
+                                {% endif %}
+                                <td class="text-muted">{% if f.ultima_atencion %}{{ f.ultima_atencion|date:"j M" }}{% else %}Aún sin atención{% endif %}</td>
+                                <td>{% if f.proxima %}{{ f.proxima|date:"D j M" }}{% if f.proxima_hora %}, {{ f.proxima_hora|time:"H:i" }}{% endif %}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                                <td>{% for clave, nombre in f.alertas %}<span class="alerta a-{{ clave }}">{{ nombre }}</span>{% endfor %}</td>
+                                <td class="text-end"><a href="{{ ficha_url }}" class="small fw-semibold text-decoration-none text-nowrap">Ver ficha</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="text-center text-muted py-4 d-none" id="sinResultados">No hay pacientes con ese filtro o búsqueda.</div>
+        </section>
+    {% else %}
+        <section class="panel py-4">
+            {% include "socios/_empty_state.html" with icon="bi-people" text="Aún no tienes pacientes. Aparecerán aquí cuando un socio contrate tu servicio." %}
+        </section>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var filas = document.querySelectorAll('tr.fila');
+    var vacio = document.getElementById('sinResultados');
+    var buscar = document.getElementById('buscarPaciente');
+    var filtro = '';
+    function aplicar() {
+        var q = (buscar.value || '').trim().toLowerCase();
+        var visibles = 0;
+        filas.forEach(function (tr) {
+            var ok = (!filtro || tr.dataset.claves.split(' ').indexOf(filtro) !== -1) && (!q || tr.dataset.buscar.indexOf(q) !== -1);
+            tr.classList.toggle('d-none', !ok);
+            if (ok) visibles++;
+        });
+        if (vacio) vacio.classList.toggle('d-none', visibles > 0);
+    }
+    document.querySelectorAll('.filtro').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('.filtro').forEach(function (x) { x.classList.toggle('on', x === b); });
+            filtro = b.dataset.filtro;
+            aplicar();
+        });
+    });
+    if (buscar) buscar.addEventListener('input', aplicar);
+    // Toda la fila abre la ficha (el enlace "Ver ficha" sigue siendo el acceso con teclado).
+    filas.forEach(function (tr) {
+        tr.addEventListener('click', function (e) { if (!e.target.closest('a')) location.href = tr.dataset.href; });
+    });
+})();
+</script>
+{% endblock %}
