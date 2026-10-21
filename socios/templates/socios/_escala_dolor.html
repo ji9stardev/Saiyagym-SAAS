@@ -1,11 +1,19 @@
-<fieldset class="m-0">
-    <legend class="small text-muted mb-2" style="font-size: .9rem;">{{ campo.label }}</legend>
-    <div class="eva">
-        {% for radio in campo %}
-            <label class="{% if radio.data.value <= 3 %}bajo{% elif radio.data.value <= 6 %}medio{% else %}alto{% endif %}">
-                {{ radio.tag }}<span>{{ radio.choice_label }}</span>
-            </label>
-        {% endfor %}
+{# Escala visual analógica (EVA) 0–10. El valor viaja en el campo oculto; vacío = no se registró. #}
+<div class="eva-slider {% if campo.value is None or campo.value == '' %}vacio{% endif %}" data-eva>
+    <div class="d-flex justify-content-between align-items-center gap-2">
+        <label class="eva-label" for="eva-{{ campo.auto_id }}">{{ campo.label }}</label>
+        <button type="button" class="eva-borrar" data-eva-borrar>Sin registrar</button>
     </div>
+    <div class="eva-lectura" aria-hidden="true">
+        <i class="bi bi-emoji-neutral eva-cara"></i>
+        <span class="eva-num">—</span>
+        <span class="eva-txt">Desliza para registrar</span>
+    </div>
+    <input type="range" class="eva-range" id="eva-{{ campo.auto_id }}" min="0" max="10" step="1"
+           value="{% if campo.value is not None and campo.value != '' %}{{ campo.value }}{% else %}0{% endif %}">
+    <div class="eva-marcas" aria-hidden="true">
+        <span>0<br><small>Sin dolor</small></span><span>5<br><small>Moderado</small></span><span>10<br><small>Máximo</small></span>
+    </div>
+    {{ campo }}
     {% for error in campo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-</fieldset>
+</div>

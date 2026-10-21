@@ -140,13 +140,14 @@ FIRMAS_COMPROBANTE = {
 }
 
 
-def validar_comprobante(comprobante):
+def validar_comprobante(comprobante, max_mb=5):
     """Los comprobantes se sirven desde MEDIA en el mismo dominio: solo se aceptan
-    imágenes y PDF cuyo contenido coincida con la extensión (nada de HTML/SVG)."""
+    imágenes y PDF cuyo contenido coincida con la extensión (nada de HTML/SVG).
+    También valida los documentos clínicos, con un tope de tamaño mayor."""
     if not comprobante:
         return comprobante
-    if comprobante.size > 5 * 1024 * 1024:
-        raise forms.ValidationError("El archivo no puede superar los 5 MB.")
+    if comprobante.size > max_mb * 1024 * 1024:
+        raise forms.ValidationError(f"El archivo no puede superar los {max_mb} MB.")
     extension = comprobante.name.rsplit(".", 1)[-1].lower() if "." in comprobante.name else ""
     firma = FIRMAS_COMPROBANTE.get(extension)
     if firma is None:
@@ -200,11 +201,11 @@ class SesionKinesiologiaForm(forms.ModelForm):
 
     dolor_antes = forms.TypedChoiceField(
         choices=ESCALA_DOLOR, coerce=int, required=False, empty_value=None,
-        widget=forms.RadioSelect, label="Dolor al llegar",
+        widget=forms.HiddenInput, label="Dolor al llegar",
     )
     dolor_despues = forms.TypedChoiceField(
         choices=ESCALA_DOLOR, coerce=int, required=False, empty_value=None,
-        widget=forms.RadioSelect, label="Dolor al terminar",
+        widget=forms.HiddenInput, label="Dolor al terminar",
     )
     tecnicas = forms.MultipleChoiceField(
         choices=[(t, t) for t in SesionKinesiologia.TECNICAS], required=False,

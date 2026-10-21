@@ -9,8 +9,11 @@
     .ficha-avatar { width: 60px; height: 60px; border-radius: 50%; background: rgba(255,94,0,.18); color: #ff8a3d; font-family: var(--font-display); font-weight: 600; font-size: 1.4rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .ficha-name { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.9rem; letter-spacing: .02em; text-transform: uppercase; line-height: 1.1; }
     .ficha-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: .2rem; font-size: .9rem; color: var(--muted); }
-    .tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--border); }
-    .tabs a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 1rem; color: var(--muted); font-weight: 600; font-size: .9rem; text-decoration: none; }
+    .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+        margin: 0 -16px; padding: 0 16px; mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent); }
+    .tabs::-webkit-scrollbar { display: none; }
+    @media (min-width: 992px) { .tabs { flex-wrap: wrap; margin: 0; padding: 0; mask-image: none; } }
+    .tabs a { flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: .4rem; min-height: 48px; padding: 0 1rem; color: var(--muted); font-weight: 600; font-size: .9rem; text-decoration: none; }
     .tabs a:hover { color: #fff; }
     .tabs a.on { color: #fff; box-shadow: inset 0 -2px 0 var(--primary); }
     .tabs .count { padding: 0 .45rem; border-radius: 999px; background: var(--surface-2); font-size: .75rem; }
@@ -80,7 +83,40 @@
     .porciones-tabla input { width: 64px; text-align: center; margin: 0 auto; padding: .35rem; }
     .meter { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: .35rem; }
     .meter span { display: block; height: 100%; border-radius: 999px; background: var(--success); }
-</style>
+
+    /* Documentos: zona para soltar o tocar y elegir, con miniaturas antes de subir */
+    .dropzone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; min-height: 168px;
+        padding: 1.5rem 1rem; border: 2px dashed var(--border-strong); border-radius: 18px; background: var(--surface-2); text-align: center; cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease; }
+    .dropzone:hover, .dropzone.sobre { border-color: var(--primary); background: var(--primary-soft); }
+    .dropzone:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .dropzone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .dropzone > i { font-size: 2rem; color: var(--primary); }
+    .previas { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .6rem; }
+    .previas:empty { display: none; }
+    .previa { position: relative; border-radius: 14px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
+    .previa-img { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+    .previa-img img { width: 100%; height: 100%; object-fit: cover; }
+    .previa-img i { font-size: 2rem; color: var(--danger); }
+    .previa-nombre { font-size: .75rem; padding: .35rem .5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+    .previa-quitar { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border-radius: 999px; border: none; background: rgba(11,11,13,.85); color: var(--text); }
+    .previa.mal { border-color: var(--danger); }
+    .previa.mal .previa-nombre { color: var(--danger); }
+    .docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    @media (min-width: 576px) { .docs { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; } }
+    @media (max-width: 991.98px) { .docs-subir { order: -1; } }
+    .doc { background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+    .doc-thumb { aspect-ratio: 4 / 3; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+    .doc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .doc-thumb i { font-size: 2.5rem; color: var(--danger); }
+    .doc-body { padding: .6rem .75rem .75rem; display: flex; flex-direction: column; gap: .2rem; flex: 1; min-width: 0; }
+    .doc-nombre { font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .doc-acciones { display: flex; gap: .25rem; margin-top: auto; padding-top: .35rem; }
+    .doc-acciones a, .doc-acciones button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;
+        border: 1px solid var(--border); background: var(--surface); color: var(--text-2); text-decoration: none; }
+    .doc-acciones a:hover, .doc-acciones button:hover { color: var(--text); border-color: var(--border-strong); }
+    .doc-acciones .ver { flex: 1; font-weight: 600; font-size: .85rem; }
+    @media (max-width: 575.98px) { .doc-acciones .ver { display: none; } .doc-acciones { justify-content: flex-end; } }</style>
 {% endblock %}
 
 {% block content %}
@@ -106,7 +142,7 @@
     <nav class="tabs" aria-label="Secciones de la ficha">
         {% for clave, nombre in pestanas %}
             <a href="?tab={{ clave }}" class="{% if tab == clave %}on{% endif %}" {% if tab == clave %}aria-current="page"{% endif %}>
-                {{ nombre }}{% if clave == 'historial' and notas %} <span class="count">{{ notas|length }}</span>{% endif %}
+                {{ nombre }}{% if clave == 'historial' and notas %} <span class="count">{{ notas|length }}</span>{% elif clave == 'documentos' and documentos %} <span class="count">{{ documentos|length }}</span>{% endif %}
             </a>
             {% if clave == 'resumen' and es_kine and user.rol == 'kinesiologo' %}
                 <a href="{% url 'registrar_sesion_kine' socio.pk %}">Registrar sesión</a>
@@ -645,11 +681,150 @@
             </div>
         </form>
     {% endif %}
-</div>
+
+    {# ---------------- Documentos ---------------- #}
+    {% if tab == 'documentos' %}
+        <div class="two">
+            <div class="main">
+                <section class="panel">
+                    <div class="d-flex justify-content-between align-items-baseline gap-2">
+                        <h2 class="panel-title">Documentos de {{ socio.nombre }}</h2>
+                        <span class="small text-muted">{{ documentos|length }} archivo{{ documentos|length|pluralize }}</span>
+                    </div>
+                    {% if documentos %}
+                        <div class="docs">
+                            {% for d in documentos %}
+                                <article class="doc">
+                                    <a class="doc-thumb" href="{% url 'documento_ver' d.pk %}" target="_blank" rel="noopener" aria-label="Abrir {{ d.nombre }}">
+                                        {% if d.es_imagen %}<img src="{% url 'documento_ver' d.pk %}" alt="" loading="lazy">{% else %}<i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>{% endif %}
+                                    </a>
+                                    <div class="doc-body">
+                                        <div class="doc-nombre" title="{{ d.nombre }}">{{ d.nombre }}</div>
+                                        <div class="small text-muted">{{ d.get_tipo_display }}</div>
+                                        <div class="small text-muted">{{ d.fecha|date:"j M Y" }}{% if d.subido_por %} · {{ d.subido_por.nombre }}{% endif %}</div>
+                                        {% if d.nota %}<div class="small" style="color: var(--text-2);">{{ d.nota }}</div>{% endif %}
+                                        <div class="doc-acciones">
+                                            <a class="ver" href="{% url 'documento_ver' d.pk %}" target="_blank" rel="noopener">Ver</a>
+                                            <a href="{% url 'documento_ver' d.pk %}?descargar=1" aria-label="Descargar {{ d.nombre }}"><i class="bi bi-download" aria-hidden="true"></i></a>
+                                            {% if d.subido_por_id == user.pk %}
+                                                <form method="post" action="{% url 'documento_eliminar' d.pk %}" onsubmit="return confirm('¿Eliminar {{ d.nombre|escapejs }}? No se puede deshacer.');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" aria-label="Eliminar {{ d.nombre }}"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                                                </form>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        {% include "socios/_empty_state.html" with icon="bi-folder2-open" text="Aún no hay documentos. Sube exámenes, imágenes o informes para tenerlos a mano en cada control." %}
+                    {% endif %}
+                </section>
+            </div>
+            <aside class="side docs-subir">
+                <form method="post" enctype="multipart/form-data" class="panel" id="formDocs" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="tipo_form" value="documentos">
+                    <h2 class="panel-title">Subir documentos</h2>
+                    {% if errores_documentos %}
+                        <div class="alert alert-danger small mb-0" role="alert">{% for e in errores_documentos %}<div>{{ e }}</div>{% endfor %}</div>
+                    {% endif %}
+                    <label class="dropzone" id="dropzone">
+                        <input type="file" name="archivos" id="archivosInput" multiple accept="image/jpeg,image/png,image/webp,application/pdf">
+                        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                        <span class="fw-semibold">Arrastra aquí o toca para elegir</span>
+                        <span class="small text-muted">PDF, JPG, PNG o WEBP · hasta 10 MB c/u · máx. 10</span>
+                    </label>
+                    <div class="previas" id="previas" aria-live="polite"></div>
+                    <div>
+                        <label class="form-label" for="tipoDoc">Tipo</label>
+                        <select class="form-select" name="tipo_documento" id="tipoDoc" style="min-height: 48px;">
+                            {% for valor, nombre in tipos_documento %}<option value="{{ valor }}">{{ nombre }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="notaDoc">Nota <span class="text-muted">(opcional)</span></label>
+                        <input class="form-control" name="nota" id="notaDoc" maxlength="200" placeholder="Ej: Rx rodilla derecha, 12 de octubre" style="min-height: 48px;">
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100" id="subirDocs" style="min-height: 48px;" disabled>Subir</button>
+                    <div class="small text-muted"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Solo los profesionales del gimnasio y {{ socio.nombre }} pueden verlos.</div>
+                </form>
+            </aside>
+        </div>
+    {% endif %}</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+(function () {
+    // En el celular las pestañas se desplazan: deja la activa a la vista.
+    var tabs = document.querySelector('.tabs'), activa = tabs && tabs.querySelector('a.on');
+    if (activa && tabs.scrollWidth > tabs.clientWidth) {
+        tabs.scrollLeft = activa.offsetLeft - (tabs.clientWidth - activa.offsetWidth) / 2;
+    }
+})();
+
+(function () {
+    /* Documentos: miniaturas antes de subir, arrastrar y soltar, y quitar un archivo de la selección */
+    var input = document.getElementById('archivosInput');
+    if (!input || !window.DataTransfer) return;
+    var zona = document.getElementById('dropzone');
+    var previas = document.getElementById('previas');
+    var boton = document.getElementById('subirDocs');
+    var TIPOS = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    var MAX = 10 * 1024 * 1024;
+    var elegidos = [];
+
+    function pintar() {
+        var dt = new DataTransfer();
+        elegidos.forEach(function (f) { dt.items.add(f); });
+        input.files = dt.files;
+        previas.innerHTML = '';
+        var hayMalos = false;
+        elegidos.forEach(function (f, i) {
+            var malo = TIPOS.indexOf(f.type) === -1 ? 'formato no permitido' : (f.size > MAX ? 'pesa más de 10 MB' : '');
+            hayMalos = hayMalos || !!malo;
+            var el = document.createElement('div');
+            el.className = 'previa' + (malo ? ' mal' : '');
+            var img = f.type.indexOf('image/') === 0 && !malo
+                ? '<img alt="" src="' + URL.createObjectURL(f) + '">'
+                : '<i class="bi ' + (malo ? 'bi-exclamation-triangle' : 'bi-file-earmark-pdf') + '" aria-hidden="true"></i>';
+            el.innerHTML = '<div class="previa-img">' + img + '</div><div class="previa-nombre"></div>' +
+                '<button type="button" class="previa-quitar" aria-label="Quitar"><i class="bi bi-x-lg" aria-hidden="true"></i></button>';
+            el.querySelector('.previa-nombre').textContent = malo ? f.name + ' · ' + malo : f.name;
+            el.querySelector('.previa-quitar').setAttribute('aria-label', 'Quitar ' + f.name);
+            el.querySelector('.previa-quitar').addEventListener('click', function () { elegidos.splice(i, 1); pintar(); });
+            previas.appendChild(el);
+        });
+        boton.disabled = !elegidos.length || hayMalos || elegidos.length > 10;
+        boton.textContent = elegidos.length > 10 ? 'Máximo 10 archivos'
+            : (elegidos.length ? 'Subir ' + elegidos.length + ' archivo' + (elegidos.length > 1 ? 's' : '') : 'Subir');
+    }
+    // Elegir más archivos suma a los ya elegidos en vez de reemplazarlos.
+    input.addEventListener('change', function () {
+        var nuevos = Array.prototype.slice.call(input.files).filter(function (f) { return elegidos.indexOf(f) === -1; });
+        elegidos = elegidos.concat(nuevos);
+        pintar();
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+        zona.addEventListener(ev, function (e) { e.preventDefault(); zona.classList.add('sobre'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+        zona.addEventListener(ev, function (e) { e.preventDefault(); zona.classList.remove('sobre'); });
+    });
+    zona.addEventListener('drop', function (e) {
+        if (e.dataTransfer && e.dataTransfer.files) {
+            elegidos = elegidos.concat(Array.prototype.slice.call(e.dataTransfer.files));
+            pintar();
+        }
+    });
+    document.getElementById('formDocs').addEventListener('submit', function () {
+        boton.disabled = true;
+        boton.textContent = 'Subiendo…';
+    });
+})();
+
 (function () {
     // Recomendaciones frecuentes: agregan una línea al texto.
     var recs = document.getElementById('{{ form.recomendaciones.id_for_label }}');

@@ -14,7 +14,8 @@ from django.contrib.auth.views import (
 )
 from django.db import transaction
 from django.db.models import F, ProtectedError, Q, Sum
-from django.http import Http404, HttpResponse, JsonResponse
+from django.core.exceptions import ValidationError
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -26,6 +27,7 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, T
 
 from .forms import (
     CARGOS_CON_CUENTA,
+    validar_comprobante,
     ComprobanteForm,
     ConfiguracionSitioForm,
     ConsejoForm,
@@ -60,6 +62,7 @@ from .forms import (
 from .models import (
     Cita,
     CompraTienda,
+    DocumentoPaciente,
     ConfiguracionSitio,
     Consejo,
     ContratacionServicio,
@@ -2241,13 +2244,16 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
     RECS_NUTRI = ["8 vasos de agua al día", "Proteína en cada comida principal",
                   "Evitar bebidas azucaradas", "Planificar las colaciones el día anterior"]
     def _pestanas(self):
-        pestanas = [("resumen", "Resumen"), ("consulta", "Registrar consulta"), ("historial", "Historial")]
+        pestanas = [("resumen", "Resumen"), ("consulta", "Registrar consulta"), ("historial", "Historial"),
+                    ("documentos", "Documentos")]
         if self.rol_requerido == Usuario.Rol.NUTRICIONISTA:
             pestanas = [("resumen", "Resumen"), ("evaluacion", "Evaluación"), ("plan", "Plan nutricional"),
-                        ("seguimiento", "Seguimiento"), ("consulta", "Registrar consulta"), ("historial", "Historial")]
+                        ("seguimiento", "Seguimiento"), ("consulta", "Registrar consulta"), ("historial", "Historial"),
+                        ("documentos", "Documentos")]
         return pestanas
 
-    def _contexto(self, request, socio, tab, form=None, eval_form=None, plan_form=None, eval_nutri_form=None):
+    def _contexto(self, request, socio, tab, form=None, eval_form=None, plan_form=None, eval_nutri_form=None,
+                  errores_documentos=None):
         hoy = timezone.localdate()
         contratacion = ContratacionServicio.objects.filter(
             usuario=socio, servicio__rol_profesional=self.rol_requerido
@@ -2291,6 +2297,8 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
             "tab": tab, "pestanas": self._pestanas(),
             "horarios": HORARIOS_AGENDA, "dias_sugeridos": dias_sugeridos, "ocupados_json": json.dumps(ocupados),
             "es_kine": self.rol_requerido == Usuario.Rol.KINESIOLOGO,
+            "documentos": DocumentoPaciente.objects.filter(socio=socio).select_related("subido_por"),
+            "tipos_documento": DocumentoPaciente.Tipo.choices, "errores_documentos": errores_documentos or [],
             "recs_sugeridas": self.RECS_KINE if self.rol_requerido == Usuario.Rol.KINESIOLOGO else self.RECS_NUTRI,
         }
 
@@ -2305,8 +2313,37 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
     def _volver(self, socio, tab):
         return redirect(reverse("detalle_cliente_" + self.rol_requerido, args=[socio.pk]) + f"?tab={tab}")
 
+    MAX_DOCUMENTOS = 10
+
+    def _subir_documentos(self, request, socio):
+        archivos = request.FILES.getlist("archivos")
+        tipo = request.POST.get("tipo_documento")
+        errores = []
+        if not archivos:
+            errores.append("Elige al menos un archivo.")
+        if len(archivos) > self.MAX_DOCUMENTOS:
+            errores.append(f"Puedes subir hasta {self.MAX_DOCUMENTOS} archivos a la vez.")
+        if tipo not in DocumentoPaciente.Tipo.values:
+            errores.append("Elige el tipo de documento.")
+        for archivo in archivos:
+            try:
+                validar_comprobante(archivo, max_mb=10)
+            except ValidationError as e:
+                errores.append(f"{archivo.name}: {e.messages[0]}")
+        if errores:
+            return render(request, self.template_name, self._contexto(request, socio, "documentos", errores_documentos=errores))
+        nota = request.POST.get("nota", "").strip()[:200]
+        for archivo in archivos:
+            nombre = archivo.name.rsplit(".", 1)[0][:120] or "Documento"
+            DocumentoPaciente.objects.create(socio=socio, subido_por=request.user, archivo=archivo, nombre=nombre, tipo=tipo, nota=nota)
+        messages.success(request, f"{len(archivos)} documento{'s' if len(archivos) > 1 else ''} guardado{'s' if len(archivos) > 1 else ''} en la ficha.")
+        return self._volver(socio, "documentos")
+
     def post(self, request, pk):
         socio = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+
+        if request.POST.get("tipo_form") == "documentos":
+            return self._subir_documentos(request, socio)
 
         if request.POST.get("tipo_form") == "evaluacion":
             if self.rol_requerido != Usuario.Rol.NUTRICIONISTA:
@@ -2835,3 +2872,56 @@ class AgendaKinesiologoView(AgendaProfesionalView):
 
 class AgendaNutricionistaView(AgendaProfesionalView):
     rol_requerido = Usuario.Rol.NUTRICIONISTA
+
+
+
+def _puede_ver_documento(usuario, documento):
+    """Los documentos clínicos los ven los profesionales de salud, el admin y el propio paciente."""
+    if not usuario.is_authenticated:
+        return False
+    return (
+        usuario.rol in (Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA, Usuario.Rol.ADMIN)
+        or usuario.is_staff or usuario.pk == documento.socio_id
+    )
+
+
+class DocumentoVerView(LoginRequiredMixin, View):
+    """Entrega el archivo solo a quien puede verlo; nunca hay un enlace público."""
+
+    login_url = reverse_lazy("login")
+    TIPOS = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "pdf": "application/pdf"}
+
+    def get(self, request, pk):
+        documento = get_object_or_404(DocumentoPaciente, pk=pk)
+        if not _puede_ver_documento(request.user, documento):
+            raise Http404
+        try:
+            archivo = documento.archivo.open("rb")
+        except FileNotFoundError:
+            raise Http404
+        respuesta = FileResponse(
+            archivo, as_attachment="descargar" in request.GET,
+            filename=f"{documento.nombre}.{documento.extension}",
+            content_type=self.TIPOS.get(documento.extension, "application/octet-stream"),
+        )
+        respuesta["Cache-Control"] = "private, max-age=3600"
+        respuesta["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'"
+        return respuesta
+
+
+class DocumentoEliminarView(LoginRequiredMixin, View):
+    """Solo quien lo subió (o el admin) puede borrar un documento."""
+
+    login_url = reverse_lazy("login")
+
+    def post(self, request, pk):
+        documento = get_object_or_404(DocumentoPaciente, pk=pk)
+        es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
+        if not (es_admin or documento.subido_por_id == request.user.pk):
+            raise Http404
+        socio_id = documento.socio_id
+        documento.archivo.delete(save=False)
+        documento.delete()
+        messages.success(request, "Documento eliminado.")
+        destino = "detalle_cliente_nutricionista" if request.user.rol == Usuario.Rol.NUTRICIONISTA else "detalle_cliente_kinesiologo"
+        return redirect(reverse(destino, args=[socio_id]) + "?tab=documentos")

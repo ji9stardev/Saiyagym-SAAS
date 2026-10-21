@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from .forms import PagoServicioKineForm, PerfilKinesiologoForm, normalizar_whatsapp
 from .models import (
-    Cita, CompraTienda, Membresia, Producto, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
+    Cita, CompraTienda, DocumentoPaciente, Membresia, Producto, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
     ContratacionServicio, EvaluacionFisica, EvaluacionNutricional, Ejercicio, MiembroEquipo, PlanNutricional, Rutina, SaldoSesionesKinesiologia, SesionKinesiologia, ServicioAdicional, Usuario,
 )
 
@@ -663,3 +663,56 @@ class TiendaOnlineTests(TestCase):
         compra.refresh_from_db()
         self.assertEqual(compra.estado, CompraTienda.Estado.ENTREGADA)
         self.assertIsNotNone(compra.fecha_pago)
+
+
+class DocumentosPacienteTests(KinesiologiaTestBase):
+    PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.kine)
+        self.url = reverse("detalle_cliente_kinesiologo", args=[self.socio.pk])
+
+    def tearDown(self):
+        for d in DocumentoPaciente.objects.all():
+            d.archivo.delete(save=False)
+
+    def subir(self, *archivos, tipo="examen"):
+        return self.client.post(self.url, {"tipo_form": "documentos", "tipo_documento": tipo, "nota": "Rx rodilla", "archivos": list(archivos)})
+
+    def test_sube_varios_y_quedan_fuera_de_media(self):
+        resp = self.subir(SimpleUploadedFile("rx.png", self.PNG, "image/png"),
+                          SimpleUploadedFile("informe.pdf", b"%PDF-1.4 hola", "application/pdf"))
+        self.assertRedirects(resp, self.url + "?tab=documentos")
+        self.assertEqual(DocumentoPaciente.objects.count(), 2)
+        doc = DocumentoPaciente.objects.get(nombre="rx")
+        self.assertTrue(doc.es_imagen)
+        self.assertIn("privado", doc.archivo.path.replace("\\", "/").split("/"))
+
+    def test_rechaza_archivo_disfrazado(self):
+        resp = self.subir(SimpleUploadedFile("foto.png", b"<html><script>alert(1)</script>", "image/png"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "no parece ser una imagen")
+        self.assertFalse(DocumentoPaciente.objects.exists())
+
+    def test_permisos_para_ver_y_borrar(self):
+        self.subir(SimpleUploadedFile("rx.png", self.PNG, "image/png"))
+        doc = DocumentoPaciente.objects.get()
+        ver = reverse("documento_ver", args=[doc.pk])
+        self.assertEqual(self.client.get(ver)["Content-Type"], "image/png")
+        self.client.force_login(self.socio)  # el propio paciente puede verlo
+        self.assertEqual(self.client.get(ver).status_code, 200)
+        otro = Usuario.objects.create_user("33333333-3", "clave", nombre="Otro", apellido="Socio")
+        self.client.force_login(otro)
+        self.assertEqual(self.client.get(ver).status_code, 404)
+        self.assertEqual(self.client.post(reverse("documento_eliminar", args=[doc.pk])).status_code, 404)
+        self.client.force_login(self.kine)
+        self.client.post(reverse("documento_eliminar", args=[doc.pk]))
+        self.assertFalse(DocumentoPaciente.objects.exists())
+
+    def test_eva_vacia_no_registra_dolor(self):
+        SaldoSesionesKinesiologia.objects.create(cliente=self.socio, kinesiologo=self.kine, sesiones_disponibles=1)
+        self.client.post(reverse("registrar_sesion_kine", args=[self.socio.pk]), {"asistio": "on", "dolor_antes": "", "dolor_despues": "3"})
+        sesion = SesionKinesiologia.objects.get()
+        self.assertIsNone(sesion.dolor_antes)
+        self.assertEqual(sesion.dolor_despues, 3)

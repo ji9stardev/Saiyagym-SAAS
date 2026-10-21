@@ -16,14 +16,26 @@
     .plan-prev { padding: .9rem 1rem; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); font-size: .92rem; }
     .plan-prev strong { color: var(--primary-dark); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; margin-right: .5rem; }
 
-    .eva { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; }
-    .eva label { margin: 0; }
-    .eva input { position: absolute; opacity: 0; pointer-events: none; }
-    .eva span { display: flex; align-items: center; justify-content: center; min-height: 42px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 700; font-size: .85rem; color: var(--text-2); cursor: pointer; transition: background-color .12s ease, border-color .12s ease; }
-    .eva input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .eva .bajo input:checked + span { background: var(--success); border-color: var(--success); color: var(--on-primary); }
-    .eva .medio input:checked + span { background: var(--warning); border-color: var(--warning); color: var(--on-primary); }
-    .eva .alto input:checked + span { background: var(--danger); border-color: var(--danger); color: var(--on-primary); }
+    /* EVA: barra deslizable con pulgar grande; el color y la cara cambian según el dolor */
+    .eva-slider { --eva-color: var(--muted); display: flex; flex-direction: column; gap: .4rem; padding: .9rem 1rem 1rem; border-radius: 16px; background: var(--surface-2); }
+    .eva-label { font-weight: 600; margin: 0; }
+    .eva-borrar { min-height: 40px; padding: 0 .8rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: .8rem; font-weight: 600; }
+    .eva-slider.vacio .eva-borrar { visibility: hidden; }
+    .eva-lectura { display: flex; align-items: center; gap: .6rem; min-height: 56px; }
+    .eva-cara { font-size: 2rem; color: var(--eva-color); }
+    .eva-num { font-family: var(--font-display); font-size: 2.6rem; font-weight: 700; line-height: 1; color: var(--eva-color); min-width: 1.6ch; font-variant-numeric: tabular-nums; }
+    .eva-txt { font-weight: 600; color: var(--text-2); }
+    .eva-range { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; background: transparent; margin: 0; touch-action: pan-y; cursor: pointer; }
+    .eva-range::-webkit-slider-runnable-track { height: 12px; border-radius: 999px; background: linear-gradient(90deg, #4ade80 0%, #fbbf24 50%, #f87171 100%); }
+    .eva-range::-moz-range-track { height: 12px; border-radius: 999px; background: linear-gradient(90deg, #4ade80 0%, #fbbf24 50%, #f87171 100%); }
+    .eva-range::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; margin-top: -14px; border-radius: 50%; background: var(--text); border: 4px solid var(--eva-color); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+    .eva-range::-moz-range-thumb { width: 32px; height: 32px; border-radius: 50%; background: var(--text); border: 4px solid var(--eva-color); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+    .eva-range:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 12px; }
+    .eva-slider.vacio .eva-range { filter: grayscale(1) opacity(.45); }
+    .eva-marcas { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); line-height: 1.15; }
+    .eva-marcas span:nth-child(2) { text-align: center; }
+    .eva-marcas span:last-child { text-align: right; }
+    .eva-marcas small { font-size: .7rem; }
 
     .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
     .chips label { margin: 0; }
@@ -152,4 +164,54 @@
         </aside>
     </div>
 </form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    /* EVA: la barra escribe en el campo oculto. Tocarla ya registra el valor (también el 0). */
+    var NIVELES = [
+        { hasta: 0, txt: 'Sin dolor', cara: 'bi-emoji-smile', color: 'var(--success)' },
+        { hasta: 3, txt: 'Leve', cara: 'bi-emoji-smile', color: 'var(--success)' },
+        { hasta: 6, txt: 'Moderado', cara: 'bi-emoji-neutral', color: 'var(--warning)' },
+        { hasta: 9, txt: 'Intenso', cara: 'bi-emoji-frown', color: 'var(--danger)' },
+        { hasta: 10, txt: 'Máximo imaginable', cara: 'bi-emoji-dizzy', color: 'var(--danger)' },
+    ];
+    document.querySelectorAll('[data-eva]').forEach(function (caja) {
+        var rango = caja.querySelector('.eva-range');
+        var oculto = caja.querySelector('input[type=hidden]');
+        var num = caja.querySelector('.eva-num'), txt = caja.querySelector('.eva-txt'), cara = caja.querySelector('.eva-cara');
+
+        function pintar() {
+            var vacio = oculto.value === '';
+            caja.classList.toggle('vacio', vacio);
+            if (vacio) {
+                caja.style.removeProperty('--eva-color');
+                num.textContent = '—';
+                txt.textContent = 'Desliza para registrar';
+                cara.className = 'bi bi-emoji-neutral eva-cara';
+                rango.setAttribute('aria-valuetext', 'Sin registrar');
+                return;
+            }
+            var v = parseInt(oculto.value, 10);
+            var nivel = NIVELES.filter(function (n) { return v <= n.hasta; })[0];
+            caja.style.setProperty('--eva-color', nivel.color);
+            num.textContent = v;
+            txt.textContent = nivel.txt;
+            cara.className = 'bi ' + nivel.cara + ' eva-cara';
+            rango.setAttribute('aria-valuetext', v + ' de 10, ' + nivel.txt.toLowerCase());
+        }
+        function fijar() { oculto.value = rango.value; pintar(); }
+        rango.addEventListener('input', fijar);
+        rango.addEventListener('pointerdown', fijar);
+        rango.addEventListener('keydown', function () { setTimeout(fijar, 0); });
+        caja.querySelector('[data-eva-borrar]').addEventListener('click', function () {
+            oculto.value = '';
+            rango.value = 0;
+            pintar();
+        });
+        pintar();
+    });
+})();
+</script>
 {% endblock %}

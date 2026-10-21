@@ -1,8 +1,10 @@
 from datetime import date
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.core.files.storage import FileSystemStorage
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -949,6 +951,48 @@ class NotaProfesional(models.Model):
 
     def __str__(self):
         return f"Consulta de {self.profesional} a {self.socio} ({self.fecha:%d/%m/%Y})"
+
+
+# Los documentos clínicos no van a MEDIA (que es público): se guardan aparte y solo
+# se entregan por una vista que revisa permisos.
+def almacenamiento_privado():
+    return FileSystemStorage(location=settings.BASE_DIR / "privado")
+
+
+class DocumentoPaciente(models.Model):
+    """Un archivo de la ficha clínica (examen, imagen, informe…) subido por un profesional."""
+
+    class Tipo(models.TextChoices):
+        EXAMEN = "examen", "Examen de laboratorio"
+        IMAGEN = "imagen", "Imagenología (Rx, eco, RM)"
+        INFORME = "informe", "Informe médico"
+        DERIVACION = "derivacion", "Orden o derivación"
+        FOTO = "foto", "Foto clínica"
+        OTRO = "otro", "Otro"
+
+    socio = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="documentos_clinicos")
+    subido_por = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True, related_name="documentos_subidos")
+    archivo = models.FileField(upload_to="documentos/%Y/%m/", storage=almacenamiento_privado)
+    nombre = models.CharField(max_length=120)
+    tipo = models.CharField(max_length=12, choices=Tipo.choices, default=Tipo.EXAMEN)
+    nota = models.CharField(max_length=200, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        verbose_name = "Documento clínico"
+        verbose_name_plural = "Documentos clínicos"
+
+    def __str__(self):
+        return f"{self.nombre} ({self.socio})"
+
+    @property
+    def extension(self):
+        return self.archivo.name.rsplit(".", 1)[-1].lower() if "." in self.archivo.name else ""
+
+    @property
+    def es_imagen(self):
+        return self.extension in ("jpg", "jpeg", "png", "webp")
 
 
 class Cita(models.Model):
