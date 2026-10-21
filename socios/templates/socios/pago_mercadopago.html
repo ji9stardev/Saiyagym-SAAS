@@ -1,0 +1,167 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Pagar con tarjeta - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2">
+    <h3 class="fw-bold mb-0">Pagar con débito o crédito</h3>
+    <div class="text-muted">
+        {{ pago.membresia.plan.nombre }} · <span class="fw-semibold text-white">${{ pago.monto|clp }}</span>
+    </div>
+</div>
+
+<div id="mp-error" class="alert alert-danger" hidden></div>
+<div id="mp-success" class="alert alert-success" hidden>
+    <i class="bi bi-check-circle me-1"></i>¡Pago aprobado! Redirigiendo...
+</div>
+<div id="mp-pending" class="alert alert-warning" hidden>
+    Tu pago quedó pendiente de confirmación. Te avisaremos apenas se procese.
+</div>
+
+<div class="card">
+    <div class="card-body p-4">
+        <form id="form-checkout">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Número de tarjeta</label>
+                    <div id="form-checkout__cardNumber" class="mp-field"></div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Vencimiento</label>
+                    <div id="form-checkout__expirationDate" class="mp-field"></div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Código de seguridad</label>
+                    <div id="form-checkout__securityCode" class="mp-field"></div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Titular de la tarjeta</label>
+                    <input type="text" id="form-checkout__cardholderName" class="form-control" placeholder="Como aparece en la tarjeta">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Banco emisor</label>
+                    <select id="form-checkout__issuer" class="form-select"></select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Cuotas</label>
+                    <select id="form-checkout__installments" class="form-select"></select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Tipo de documento</label>
+                    <select id="form-checkout__identificationType" class="form-select"></select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">N.º de documento</label>
+                    <input type="text" id="form-checkout__identificationNumber" class="form-control">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">E-mail</label>
+                    <input type="email" id="form-checkout__cardholderEmail" class="form-control" value="{{ pago.membresia.usuario.email }}">
+                </div>
+            </div>
+
+            <progress value="0" class="progress-bar w-100 mt-3" hidden></progress>
+
+            <button type="submit" id="form-checkout__submit" class="btn btn-primary w-100 mt-4">
+                Pagar ${{ pago.monto|clp }}
+            </button>
+        </form>
+    </div>
+</div>
+
+<style>
+    .mp-field {
+        height: 40px;
+        border: 1px solid var(--border);
+        border-radius: .55rem;
+        background-color: var(--surface);
+        padding: 8px 12px;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://sdk.mercadopago.com/js/v2"></script>
+<script>
+    const mp = new MercadoPago("{{ mercadopago_public_key }}", { locale: "es-CL" });
+
+    const cardForm = mp.cardForm({
+        amount: "{{ pago.monto|floatformat:0 }}",
+        iframe: true,
+        form: {
+            id: "form-checkout",
+            cardNumber: { id: "form-checkout__cardNumber", placeholder: "Número de tarjeta" },
+            expirationDate: { id: "form-checkout__expirationDate", placeholder: "MM/YY" },
+            securityCode: { id: "form-checkout__securityCode", placeholder: "Código de seguridad" },
+            cardholderName: { id: "form-checkout__cardholderName", placeholder: "Titular de la tarjeta" },
+            issuer: { id: "form-checkout__issuer", placeholder: "Banco emisor" },
+            installments: { id: "form-checkout__installments", placeholder: "Cuotas" },
+            identificationType: { id: "form-checkout__identificationType", placeholder: "Tipo de documento" },
+            identificationNumber: { id: "form-checkout__identificationNumber", placeholder: "Número del documento" },
+            cardholderEmail: { id: "form-checkout__cardholderEmail", placeholder: "E-mail" },
+        },
+        callbacks: {
+            onFormMounted: (error) => {
+                if (error) console.warn("Error al montar el formulario:", error);
+            },
+            onSubmit: (event) => {
+                event.preventDefault();
+                document.getElementById("mp-error").hidden = true;
+
+                const {
+                    paymentMethodId: payment_method_id,
+                    issuerId: issuer_id,
+                    cardholderEmail: email,
+                    token,
+                    installments,
+                    identificationNumber,
+                    identificationType,
+                } = cardForm.getCardFormData();
+
+                fetch("{% url 'pago_mercadopago_procesar' pago.pk %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": "{{ csrf_token }}",
+                    },
+                    body: JSON.stringify({
+                        token,
+                        issuer_id,
+                        payment_method_id,
+                        installments,
+                        payer: {
+                            email,
+                            identification: { type: identificationType, number: identificationNumber },
+                        },
+                    }),
+                })
+                    .then((r) => r.json())
+                    .then((data) => {
+                        if (data.error) {
+                            const box = document.getElementById("mp-error");
+                            box.textContent = data.error;
+                            box.hidden = false;
+                            return;
+                        }
+                        if (data.status === "approved") {
+                            document.getElementById("mp-success").hidden = false;
+                            setTimeout(() => { window.location.href = "{% url 'mi_cuenta' %}"; }, 1500);
+                        } else {
+                            document.getElementById("mp-pending").hidden = false;
+                        }
+                    })
+                    .catch(() => {
+                        const box = document.getElementById("mp-error");
+                        box.textContent = "No pudimos conectar con Mercado Pago. Intenta nuevamente.";
+                        box.hidden = false;
+                    });
+            },
+            onFetching: () => {
+                const progressBar = document.querySelector(".progress-bar");
+                progressBar.hidden = false;
+                progressBar.removeAttribute("value");
+                return () => { progressBar.setAttribute("value", "0"); progressBar.hidden = true; };
+            },
+        },
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Consejos - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h3>Consejos y motivación</h3>
+        <div class="text-muted">Se muestran uno por uno en el panel de cada socio, cambian cada día.</div>
+    </div>
+    <a href="{% url 'consejo_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nuevo consejo</a>
+</div>
+
+<div class="card stat-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr><th>Texto</th><th>Tipo</th><th>Categoría</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for consejo in consejos %}
+                    <tr>
+                        <td>{{ consejo.texto }}</td>
+                        <td>{{ consejo.get_tipo_display }}</td>
+                        <td>{{ consejo.get_categoria_display }}</td>
+                        <td>{% if consejo.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}</td>
+                        <td class="text-end">
+                            <a href="{% url 'consejo_update' consejo.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5">{% include "socios/_empty_state.html" with icon="bi-lightbulb" text="Aún no hay consejos cargados." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Editar plan{% else %}Nuevo plan{% endif %} - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h3>{% if object %}Editar plan{% else %}Nuevo plan{% endif %}</h3>
+    <div class="text-muted">Configura nombre, precio, duración y disponibilidad del plan.</div>
+</div>
+<div class="card stat-card">
+    <div class="card-body p-4">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="row g-3">
+                {% for field in form %}
+                    <div class="{% if field.name == 'descripcion' %}col-12{% else %}col-md-6{% endif %}">
+                        {% include "socios/_field.html" %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="mt-4 d-flex gap-2 justify-content-between">
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                    <a href="{% url 'plan_list' %}" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+                {% if object %}
+                    <a href="{% url 'plan_delete' object.pk %}" class="btn btn-outline-danger">Eliminar</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

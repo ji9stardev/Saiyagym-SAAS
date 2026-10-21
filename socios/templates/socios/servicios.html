@@ -1,0 +1,134 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Servicios - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2">
+    <h3 class="fw-bold mb-0">Servicios adicionales</h3>
+    <div class="text-muted">Kinesiología, nutrición y más.</div>
+</div>
+
+{% if mis_saldos_kine %}
+    <div class="card mb-4">
+        <div class="card-header">Tus sesiones de kinesiología disponibles</div>
+        <div class="list-group list-group-flush">
+            {% for saldo in mis_saldos_kine %}
+                <div class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>{{ saldo.kinesiologo.nombre }} {{ saldo.kinesiologo.apellido }}</span>
+                    <span class="badge bg-success">{{ saldo.sesiones_disponibles }} sesión{{ saldo.sesiones_disponibles|pluralize }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
+{% if kinesiologos %}
+    <div class="mb-4">
+        <h5 class="fw-bold mb-3">Kinesiología</h5>
+        <div class="text-muted small mb-3">Cada kinesiólogo fija sus propias tarifas y aprueba sus propios pagos — el gimnasio no interviene en este cobro.</div>
+        <div class="row g-3">
+            {% for entry in kinesiologos %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100">
+                        <div class="card-body d-flex flex-column">
+                            <h5 class="fw-bold mb-1">{{ entry.kine.nombre }} {{ entry.kine.apellido }}</h5>
+                            <p class="text-muted small mb-3">Kinesiólogo/a</p>
+                            <div class="d-grid gap-2">
+                                {% if entry.perfil.tarifa_sesion_individual %}
+                                    <a href="{% url 'solicitar_pago_kine' entry.kine.pk 'individual' %}" class="btn btn-outline-primary btn-sm d-flex justify-content-between">
+                                        <span>Sesión individual</span><span>${{ entry.perfil.tarifa_sesion_individual|clp }}</span>
+                                    </a>
+                                {% endif %}
+                                {% if entry.perfil.tarifa_pack_5 %}
+                                    <a href="{% url 'solicitar_pago_kine' entry.kine.pk 'pack_5' %}" class="btn btn-outline-primary btn-sm d-flex justify-content-between">
+                                        <span>Pack 5 sesiones</span><span>${{ entry.perfil.tarifa_pack_5|clp }}</span>
+                                    </a>
+                                {% endif %}
+                                {% if entry.perfil.tarifa_pack_10 %}
+                                    <a href="{% url 'solicitar_pago_kine' entry.kine.pk 'pack_10' %}" class="btn btn-outline-primary btn-sm d-flex justify-content-between">
+                                        <span>Pack 10 sesiones</span><span>${{ entry.perfil.tarifa_pack_10|clp }}</span>
+                                    </a>
+                                {% endif %}
+                                {% if not entry.perfil.tarifa_sesion_individual and not entry.perfil.tarifa_pack_5 and not entry.perfil.tarifa_pack_10 %}
+                                    <div class="text-muted small">Aún no publica sus tarifas.</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if mis_pagos_kine %}
+        <div class="card mb-4">
+            <div class="card-header">Mis pagos de kinesiología</div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead><tr><th>Kinesiólogo/a</th><th>Servicio</th><th>Monto</th><th>Estado</th></tr></thead>
+                    <tbody>
+                        {% for p in mis_pagos_kine %}
+                            <tr>
+                                <td>{{ p.kinesiologo.nombre }} {{ p.kinesiologo.apellido }}</td>
+                                <td>{{ p.get_servicio_tipo_display }}</td>
+                                <td>${{ p.monto|clp }}</td>
+                                <td>
+                                    {% if p.estado == 'pendiente_aprobacion' %}<span class="badge bg-warning">Pendiente de validación</span>
+                                    {% elif p.estado == 'aprobado' %}<span class="badge bg-success">Aprobado</span>
+                                    {% else %}<span class="badge bg-secondary">Rechazado</span>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+{% endif %}
+
+{% if servicios %}<h5 class="fw-bold mb-3">Otros servicios</h5>{% endif %}
+<div class="row g-3 mb-4">
+    {% for servicio in servicios %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="fw-bold mb-1">{{ servicio.nombre }}</h5>
+                    <p class="text-muted small flex-grow-1">{{ servicio.descripcion|default:"" }}</p>
+                    <div class="fs-4 fw-bold mb-3">${{ servicio.precio|clp }}</div>
+                    <form method="post" action="{% url 'contratar_servicio' servicio.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary w-100">Contratar</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <div class="card">
+                {% include "socios/_empty_state.html" with icon="bi-heart-pulse" text="Aún no hay servicios adicionales disponibles." %}
+            </div>
+        </div>
+    {% endfor %}
+</div>
+
+<div class="card">
+    <div class="card-header">Mis servicios</div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr><th>Servicio</th><th>Fecha</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+                {% for c in mis_servicios %}
+                    <tr>
+                        <td>{{ c.servicio }}</td>
+                        <td>{{ c.fecha_solicitud|date:"d/m/Y" }}</td>
+                        <td><span class="badge bg-{{ c.estado|estado_color }}">{{ c.get_estado_display }}</span></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="3">{% include "socios/_empty_state.html" with icon="bi-heart-pulse" text="Aún no has contratado servicios adicionales." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

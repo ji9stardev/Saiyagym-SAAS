@@ -1,0 +1,252 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Mi cuenta - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .home { display: flex; flex-direction: column; gap: 1.5rem; }
+    .home-date::first-letter { text-transform: uppercase; }
+    .home-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.25rem; letter-spacing: .02em; text-transform: uppercase; }
+    .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+    .panel-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .panel-big { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; line-height: 1.2; }
+    .panel-sub { color: var(--muted); font-size: .9rem; }
+    .status-pill { display: inline-flex; align-items: center; gap: .4rem; padding: 4px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+    .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .status-success { background: rgba(74,222,128,.12); color: var(--success); }
+    .status-danger { background: rgba(248,113,113,.12); color: var(--danger); }
+    .status-secondary { background: rgba(161,161,170,.12); color: var(--text-2); }
+    .status-warning { background: rgba(251,191,36,.12); color: var(--warning); }
+    .track { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+    .track span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+    .track span.warn { background: var(--warning); }
+    .track span.over { background: var(--danger); }
+    .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .chip { padding: 6px 12px; border-radius: 999px; background: var(--surface-2); font-size: .82rem; color: var(--text-2); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem; }
+    .stat-label { font-size: .85rem; color: var(--muted); }
+    .stat-value { font-family: var(--font-display); font-size: 2rem; font-weight: 600; line-height: 1.2; margin-top: .2rem; }
+    .stat-hint { font-size: .82rem; color: var(--muted-2); }
+    .tip { border-radius: 14px; padding: 1rem 1.1rem; background: var(--surface-2); }
+    .tip-label { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--primary-dark); margin-bottom: .25rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="home">
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <div class="text-muted small home-date">{% now "l j \d\e F" %}</div>
+            <h1 class="home-title">Hola, {{ user.nombre }}</h1>
+        </div>
+        {% if user.rol == 'socio' %}
+            <button type="button" class="qr-btn" data-bs-toggle="modal" data-bs-target="#qrModal">
+                <i class="bi bi-qr-code"></i>Mostrar mi pase QR
+            </button>
+        {% endif %}
+    </header>
+
+    {% if proximo_pago %}
+        <div class="alert-action d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <i class="bi bi-exclamation-triangle-fill me-1" style="color: var(--primary);"></i>
+                {% if proximo_pago.estado == 'atrasado' %}
+                    Tienes un pago <strong>atrasado</strong> de ${{ proximo_pago.monto|clp }} (período {{ proximo_pago.periodo }}).
+                {% else %}
+                    Tienes un pago <strong>pendiente</strong> de ${{ proximo_pago.monto|clp }}, vence el {{ proximo_pago.fecha_vencimiento|date:"d/m/Y" }}.
+                {% endif %}
+            </div>
+            <a href="{% url 'seleccionar_pago' proximo_pago.pk %}" class="btn btn-primary">
+                <i class="bi bi-credit-card me-1"></i>Pagar ahora
+            </a>
+        </div>
+    {% endif %}
+
+    <section class="home-grid" aria-label="Resumen">
+        <div class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Mi membresía</h2>
+                {% if membresia %}
+                    {% if dias_restantes is not None and dias_restantes < 0 %}
+                        <span class="status-pill status-danger">Vencida</span>
+                    {% else %}
+                        <span class="status-pill status-{{ membresia.estado|estado_color }}">{{ membresia.get_estado_display }}</span>
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% if membresia %}
+                <div>
+                    <div class="panel-big">{{ membresia.plan.nombre }}</div>
+                    <div class="panel-sub">
+                        {% if dias_restantes is None %}
+                            {{ membresia.fecha_inicio|date:"d/m/Y" }} — {{ membresia.fecha_fin|date:"d/m/Y" }}
+                        {% elif dias_restantes < 0 %}
+                            Venció hace {{ dias_restantes|abs }} día{{ dias_restantes|abs|pluralize }}
+                        {% elif dias_restantes == 0 %}
+                            Vence hoy
+                        {% else %}
+                            Vence el {{ membresia.fecha_fin|date:"j \d\e F" }} · quedan {{ dias_restantes }} día{{ dias_restantes|pluralize }}
+                        {% endif %}
+                    </div>
+                </div>
+                {% if progreso is not None %}
+                    <div class="track" role="progressbar" aria-label="Tiempo usado del plan" aria-valuenow="{{ progreso }}" aria-valuemin="0" aria-valuemax="100">
+                        <span class="{% if dias_restantes < 0 %}over{% elif dias_restantes <= 7 %}warn{% endif %}" style="width: {{ progreso }}%;"></span>
+                    </div>
+                {% endif %}
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-auto">
+                    <span class="small text-muted">ID de socio: <strong class="text-white">{{ user.codigo_socio|default:user.rut }}</strong></span>
+                    {% if proximo_pago %}
+                        <a href="{% url 'seleccionar_pago' proximo_pago.pk %}" class="btn btn-outline-secondary btn-sm">Pagar ${{ proximo_pago.monto|clp }}</a>
+                    {% elif config_sitio.whatsapp %}
+                        <a href="https://wa.me/{{ config_sitio.whatsapp }}?text=Hola%2C%20quiero%20cambiar%20mi%20plan" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">Cambiar de plan</a>
+                    {% endif %}
+                </div>
+            {% else %}
+                {% include "socios/_empty_state.html" with icon="bi-card-checklist" text="Aún no tienes una membresía asignada. Contacta al administrador del gimnasio." %}
+            {% endif %}
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Entrenamiento de hoy</h2>
+                {% if rutina_activa and puede_acceder %}<a href="{% url 'mis_rutinas' %}" class="small fw-semibold text-decoration-none">Mis rutinas</a>{% endif %}
+            </div>
+            {% if rutina_activa %}
+                {% with items=rutina_activa.items.all %}
+                <div>
+                    <div class="panel-big">{{ rutina_activa.nombre }}</div>
+                    <div class="panel-sub">{{ items|length }} ejercicio{{ items|length|pluralize }}{% if rutina_activa.objetivo %} · {{ rutina_activa.objetivo }}{% endif %}</div>
+                </div>
+                {% if items %}
+                    <div class="chips">
+                        {% for item in items|slice:":4" %}<span class="chip">{{ item.ejercicio.nombre }} · {{ item.series }}x{{ item.repeticiones }}</span>{% endfor %}
+                        {% if items|length > 4 %}<span class="chip text-muted">+{{ items|length|add:"-4" }} más</span>{% endif %}
+                    </div>
+                {% endif %}
+                <div class="d-flex flex-wrap gap-2 mt-auto">
+                    {% if puede_acceder %}
+                        <a href="{% url 'iniciar_entrenamiento' rutina_activa.pk %}" class="btn btn-primary"><i class="bi bi-play-fill me-1"></i>Comenzar</a>
+                    {% else %}
+                        <span class="small text-muted"><i class="bi bi-lock-fill me-1"></i>Paga tu plan para empezar a registrar tus entrenamientos.</span>
+                    {% endif %}
+                </div>
+                {% endwith %}
+            {% else %}
+                {% include "socios/_empty_state.html" with icon="bi-lightning-charge" text="Aún no tienes una rutina. Pídele una a tu coach o crea la tuya." %}
+                {% if puede_acceder %}<a href="{% url 'mi_rutina_create' %}" class="btn btn-outline-primary align-self-start">+ Crear mi rutina</a>{% endif %}
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="stats" aria-label="Mis números">
+        <div class="stat">
+            <div class="stat-label">Días entrenados este mes</div>
+            <div class="stat-value">{{ dias_entrenados_mes }}</div>
+            <div class="track mt-2" aria-hidden="true"><span style="width: {% widthratio dias_entrenados_mes 12 100 %}%; max-width: 100%;"></span></div>
+            <div class="stat-hint mt-1">Meta sugerida: 12 días</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Último entrenamiento</div>
+            {% if ultimo_entrenamiento %}
+                <div class="stat-value">{{ ultimo_entrenamiento.fecha_inicio|date:"j M" }}</div>
+                <div class="stat-hint">Duración: {{ ultimo_entrenamiento.duracion|duracion_legible }}</div>
+            {% else %}
+                <div class="stat-value">—</div>
+                <div class="stat-hint">Aún sin registros</div>
+            {% endif %}
+        </div>
+        <div class="stat">
+            <div class="stat-label">Rutinas activas</div>
+            <div class="stat-value">{{ rutinas_count }}</div>
+            <div class="stat-hint">{% if rutinas_count %}listas para entrenar{% else %}crea o pide una{% endif %}</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">Días para vencer</div>
+            {% if dias_restantes is not None %}
+                <div class="stat-value">{% if dias_restantes < 0 %}Vencida{% else %}{{ dias_restantes }}{% endif %}</div>
+                <div class="stat-hint">{{ membresia.fecha_fin|date:"d/m/Y" }}</div>
+            {% else %}
+                <div class="stat-value">—</div>
+                <div class="stat-hint">Sin membresía activa</div>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="home-grid">
+        <div class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Asistencia de este mes</h2>
+                <span class="small text-muted">{{ dias_entrenados_mes }} día{{ dias_entrenados_mes|pluralize }}</span>
+            </div>
+            <div class="heatmap" role="img" aria-label="Días del mes con entrenamiento registrado: {{ dias_entrenados_mes }}">
+                {% for d in calendario_mes %}
+                    <div class="hm-cell {% if d.entrenado %}hm-done{% endif %} {% if d.es_hoy %}hm-today{% endif %} {% if d.es_futuro %}hm-future{% endif %}">{{ d.dia }}</div>
+                {% endfor %}
+            </div>
+            <div class="d-flex align-items-center gap-2 small text-muted">
+                <span style="width: 12px; height: 12px; border-radius: 3px; background: var(--primary);"></span>Día con entrenamiento
+                <span class="ms-3" style="width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--primary);"></span>Hoy
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Servicios y consejos</h2>
+            </div>
+            {% for nota in recomendaciones_profesionales %}
+                <div class="tip">
+                    <div class="tip-label"><i class="bi bi-clipboard2-heart me-1"></i>Recomendaciones de {{ nota.profesional.nombre }} · {{ nota.fecha|date:"j M" }}</div>
+                    <ul class="mb-0 ps-3">{% for r in nota.recomendaciones_lista %}<li>{{ r }}</li>{% endfor %}</ul>
+                    {% if nota.proxima_cita %}<div class="small text-muted mt-1">Próxima cita: {{ nota.proxima_cita|date:"l j \d\e F" }}{% if nota.proxima_cita_hora %}, {{ nota.proxima_cita_hora|time:"H:i" }}{% endif %}</div>{% endif %}
+                </div>
+            {% endfor %}
+            {% if plan_nutricional %}
+                <a href="{% url 'mi_plan_nutricional' %}" class="tip d-flex justify-content-between align-items-center text-decoration-none" style="color: var(--text);">
+                    <span><span class="tip-label d-block"><i class="bi bi-egg-fried me-1"></i>Tu plan nutricional</span>{{ plan_nutricional.kcal_meta }} kcal al día · de {{ plan_nutricional.profesional.nombre }}</span>
+                    <i class="bi bi-chevron-right text-muted"></i>
+                </a>
+            {% endif %}
+            {% if consejo_motivacion %}
+                <div class="tip"><div class="tip-label"><i class="bi bi-stars me-1"></i>Motivación del día</div>{{ consejo_motivacion.texto }}</div>
+            {% endif %}
+            {% if consejo_sabias_que %}
+                <div class="tip"><div class="tip-label"><i class="bi bi-lightbulb me-1"></i>¿Sabías qué?</div>{{ consejo_sabias_que.texto }}</div>
+            {% endif %}
+            {% if puede_acceder %}
+                <a href="{% url 'servicios' %}" class="btn btn-outline-primary mt-auto"><i class="bi bi-heart-pulse me-1"></i>Agendar kinesiología o nutrición</a>
+            {% else %}
+                <div class="small text-muted mt-auto"><i class="bi bi-lock-fill me-1"></i>Paga tu plan para desbloquear kinesiología y nutrición.</div>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if pagos %}
+        <section class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Mis pagos</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" style="min-width: 480px;">
+                    <thead>
+                        <tr><th>Período</th><th class="text-end">Monto</th><th>Vencimiento</th><th>Estado</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for p in pagos %}
+                            <tr>
+                                <td class="fw-semibold">{{ p.periodo }}</td>
+                                <td class="text-end">${{ p.monto|clp }}</td>
+                                <td class="text-muted">{{ p.fecha_vencimiento|date:"d/m/Y" }}</td>
+                                <td><span class="badge bg-{{ p.estado|estado_color }}">{{ p.get_estado_display }}</span></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

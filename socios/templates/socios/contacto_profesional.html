@@ -1,0 +1,30 @@
+{% extends "profesional_base.html" %}
+{% block title %}Mi contacto - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2">
+    <h3 class="fw-bold mb-0">Mi contacto</h3>
+    <div class="text-muted">Tu WhatsApp se usa en el botón "Consultar" de tu servicio en la página principal del gimnasio.</div>
+</div>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-whatsapp me-1"></i>WhatsApp</div>
+        <div class="card-body p-4">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    {% with field=form.whatsapp %}{% include "socios/_field.html" %}{% endwith %}
+                </div>
+            </div>
+            {% if form.instance.whatsapp %}
+                <p class="small mt-3 mb-0">
+                    <a href="https://wa.me/{{ form.instance.whatsapp }}" target="_blank" rel="noopener">Probar enlace: wa.me/{{ form.instance.whatsapp }}</a>
+                </p>
+            {% else %}
+                <p class="text-muted small mt-3 mb-0">Mientras no lo completes, los visitantes escribirán al WhatsApp general del gimnasio.</p>
+            {% endif %}
+        </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Guardar</button>
+</form>
+{% endblock %}

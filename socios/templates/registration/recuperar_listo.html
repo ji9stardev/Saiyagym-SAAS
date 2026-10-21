@@ -1,0 +1,8 @@
+{% extends "registration/_auth_base.html" %}
+{% block title %}Contraseña actualizada{% endblock %}
+{% block content %}
+<div class="alert ok">Tu contraseña quedó actualizada.</div>
+<h1>¡Listo!</h1>
+<p class="lead">Ya puedes entrar con tu RUT y tu contraseña nueva.</p>
+<a href="{% url 'login' %}" class="btn">Iniciar sesión</a>
+{% endblock %}

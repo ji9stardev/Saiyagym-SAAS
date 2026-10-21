@@ -1,0 +1,13 @@
+{% extends "registration/_auth_base.html" %}
+{% block title %}Cambiar contraseña{% endblock %}
+{% block content %}
+<h1>Cambiar contraseña</h1>
+<p class="lead">Escribe tu contraseña actual y luego la nueva dos veces.</p>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for campo in form %}{% include "registration/_campo_auth.html" %}{% endfor %}
+  <button type="submit" class="btn">Guardar contraseña</button>
+</form>
+<div class="foot"><a href="javascript:history.back()">Volver</a></div>
+{% endblock %}

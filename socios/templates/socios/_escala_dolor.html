@@ -1,0 +1,11 @@
+<fieldset class="m-0">
+    <legend class="small text-muted mb-2" style="font-size: .9rem;">{{ campo.label }}</legend>
+    <div class="eva">
+        {% for radio in campo %}
+            <label class="{% if radio.data.value <= 3 %}bajo{% elif radio.data.value <= 6 %}medio{% else %}alto{% endif %}">
+                {{ radio.tag }}<span>{{ radio.choice_label }}</span>
+            </label>
+        {% endfor %}
+    </div>
+    {% for error in campo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+</fieldset>

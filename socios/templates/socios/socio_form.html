@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Editar socio{% else %}Nuevo socio{% endif %} - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h3>{% if object %}Editar socio{% else %}Nuevo socio{% endif %}</h3>
+    <div class="text-muted">{% if object %}Actualiza los datos de {{ object }}.{% else %}Completa los datos para registrar un nuevo socio.{% endif %}</div>
+</div>
+<div class="card stat-card">
+    <div class="card-body p-4">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="row g-3">
+                {% for field in form %}
+                    <div class="col-md-6">
+                        {% include "socios/_field.html" %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Guardar</button>
+                <a href="{% if object %}{% url 'socio_detail' object.pk %}{% else %}{% url 'socio_list' %}{% endif %}" class="btn btn-outline-secondary">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

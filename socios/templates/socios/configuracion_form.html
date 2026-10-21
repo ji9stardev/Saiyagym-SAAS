@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Configuración del sitio - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h3>Configuración del sitio</h3>
+    <div class="text-muted">Esta información se muestra en la página principal (quiénes somos, ubicación) y en las instrucciones de transferencia.</div>
+</div>
+
+<form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    <div class="card stat-card mb-3">
+        <div class="card-header bg-white">Portada y presentación</div>
+        <div class="card-body p-4">
+            <div class="row g-3">
+                {% for field in form %}
+                    {% if field.name in "nombre_gimnasio,logo,hero_titulo,hero_subtitulo,quienes_somos" %}
+                        <div class="{% if field.name == 'nombre_gimnasio' or field.name == 'logo' %}col-md-6{% else %}col-12{% endif %}">
+                            {% include "socios/_field.html" %}
+                            {% if field.name == 'logo' and form.instance.logo %}
+                                <img src="{{ form.instance.logo.url }}" alt="Logo actual" class="mt-2" style="height: 56px; border-radius: .5rem;">
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            <p class="text-muted small mt-3 mb-0">
+                Las fotos del carrusel y la galería se administran en
+                <a href="{% url 'galeria_list' %}">Galería</a>.
+            </p>
+        </div>
+    </div>
+
+    <div class="card stat-card mb-3">
+        <div class="card-header bg-white">Horarios, ubicación y contacto</div>
+        <div class="card-body p-4">
+            <div class="row g-3">
+                {% for field in form %}
+                    {% if field.name in "horario_semana,horario_finde,direccion,telefono_contacto,email_contacto,instagram_url,whatsapp" %}
+                        <div class="{% if field.name == 'direccion' %}col-12{% else %}col-md-6{% endif %}">
+                            {% include "socios/_field.html" %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card stat-card mb-3">
+        <div class="card-header bg-white">Datos para transferencia bancaria</div>
+        <div class="card-body p-4">
+            <div class="row g-3">
+                {% for field in form %}
+                    {% if field.name in "banco,tipo_cuenta,numero_cuenta,titular_cuenta,rut_titular,email_transferencia" %}
+                        <div class="col-md-6">
+                            {% include "socios/_field.html" %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card stat-card mb-3">
+        <div class="card-header bg-white d-flex align-items-center gap-2">
+            <i class="bi bi-credit-card"></i>Pago en línea (Mercado Pago)
+        </div>
+        <div class="card-body p-4">
+            <p class="text-muted small">
+                Para que tus socios puedan pagar con débito o crédito, pega aquí el <strong>Public Key</strong> y el
+                <strong>Access Token</strong> de tu cuenta de Mercado Pago. Los encuentras en tu panel de Mercado Pago →
+                Tus integraciones → Credenciales. Mientras falte alguno, los socios solo verán efectivo y transferencia.
+            </p>
+            <div class="row g-3">
+                {% for field in form %}
+                    {% if field.name == "mercadopago_public_key" or field.name == "mercadopago_access_token" %}
+                        <div class="col-md-8">
+                            {% include "socios/_field.html" %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Guardar</button>
+</form>
+{% endblock %}

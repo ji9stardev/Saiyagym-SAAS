@@ -1,0 +1,202 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}{{ titulo }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .pro { display: flex; flex-direction: column; gap: 1.5rem; }
+    .pro-date::first-letter { text-transform: uppercase; }
+    .pro-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.25rem; letter-spacing: .02em; text-transform: uppercase; }
+    .pro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.5rem; display: flex; flex-direction: column; gap: .75rem; }
+    .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; margin-bottom: .25rem; }
+    .panel-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem; }
+    .kpi-label { font-size: .85rem; color: var(--muted); }
+    .kpi-value { font-family: var(--font-display); font-size: 2.1rem; font-weight: 600; line-height: 1.2; margin-top: .2rem; }
+    .kpi-hint { font-size: .85rem; color: var(--muted-2); }
+    .kpi-hint.warn { color: var(--warning); }
+    .cita { display: flex; align-items: center; gap: .9rem; padding: .65rem .75rem; border-radius: 12px; background: var(--surface-2); color: var(--text); text-decoration: none; }
+    .cita:hover { color: var(--text); background: #232329; }
+    .cita-date { width: 52px; flex-shrink: 0; text-align: center; padding: .35rem 0; border-radius: 10px; background: var(--bg); }
+    .cita-day { font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; line-height: 1; }
+    .cita-month { font-size: .7rem; text-transform: uppercase; color: var(--muted); }
+    .accion { padding: 1rem; border-radius: 14px; border: 1px solid #3a2a1e; background: rgba(255,94,0,.05); display: flex; flex-direction: column; gap: .75rem; }
+    .accion-monto { font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pro">
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <div class="text-muted small pro-date">{% now "l j \d\e F" %} · {{ titulo }}</div>
+            <h1 class="pro-title">Hola, {{ user.nombre }}</h1>
+        </div>
+        {% if rol_requerido == 'kinesiologo' %}
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{% url 'configuracion_kinesiologo' %}" class="btn btn-outline-secondary"><i class="bi bi-cash-stack me-1"></i>Mis tarifas</a>
+                <a href="{% url 'pagos_pendientes_kine' %}" class="btn btn-primary"><i class="bi bi-inbox me-1"></i>Pagos por aprobar</a>
+            </div>
+        {% elif user.rol == 'nutricionista' %}
+            <a href="{% url 'contacto_profesional' %}" class="btn btn-outline-secondary"><i class="bi bi-whatsapp me-1"></i>Mi contacto</a>
+        {% endif %}
+    </header>
+
+    <section class="kpis" aria-label="Indicadores">
+        <div class="kpi">
+            <div class="kpi-label">Pacientes</div>
+            <div class="kpi-value">{{ total_clientes }}</div>
+            <div class="kpi-hint">inscritos en tu servicio</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Consultas este mes</div>
+            <div class="kpi-value">{{ consultas_este_mes }}</div>
+            <div class="kpi-hint">registradas en fichas</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Próximas citas</div>
+            <div class="kpi-value">{{ proximas_citas|length }}</div>
+            <div class="kpi-hint">{% if proximas_citas %}la siguiente: {{ proximas_citas.0.proxima_cita|date:"j M" }}{% else %}ninguna agendada{% endif %}</div>
+        </div>
+        {% if rol_requerido == 'kinesiologo' %}
+            <div class="kpi">
+                <div class="kpi-label">Pagos por aprobar</div>
+                <div class="kpi-value">{{ pagos_por_aprobar|length }}</div>
+                <div class="kpi-hint {% if pagos_por_aprobar %}warn{% endif %}">{% if pagos_por_aprobar %}revisa los comprobantes{% else %}todo al día{% endif %}</div>
+            </div>
+        {% else %}
+            <div class="kpi">
+                <div class="kpi-label">Solicitudes nuevas</div>
+                <div class="kpi-value">{{ solicitudes_nuevas|length }}</div>
+                <div class="kpi-hint {% if solicitudes_nuevas %}warn{% endif %}">{% if solicitudes_nuevas %}esperan confirmación{% else %}todo al día{% endif %}</div>
+            </div>
+        {% endif %}
+    </section>
+
+    <div class="pro-grid">
+        <section class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Próximas citas</h2>
+            </div>
+            {% for cita in proximas_citas %}
+                <a href="{% url detalle_url_name cita.socio_id %}" class="cita">
+                    <span class="cita-date">
+                        <span class="d-block cita-day">{{ cita.proxima_cita|date:"j" }}</span>
+                        <span class="d-block cita-month">{{ cita.proxima_cita|date:"M" }}</span>
+                    </span>
+                    <span class="flex-grow-1 overflow-hidden">
+                        <span class="d-block fw-semibold text-truncate">{{ cita.socio.nombre }} {{ cita.socio.apellido }}</span>
+                        <span class="d-block small text-muted">{{ cita.proxima_cita|date:"l" }}</span>
+                    </span>
+                    <span class="small fw-semibold" style="color: var(--primary-dark);">Ficha</span>
+                </a>
+            {% empty %}
+                {% include "socios/_empty_state.html" with icon="bi-calendar-check" text="No hay citas agendadas. Agrega la próxima cita al registrar una consulta en la ficha del paciente." %}
+            {% endfor %}
+        </section>
+
+        {% if rol_requerido == 'kinesiologo' %}
+            <section class="panel">
+                <div class="panel-head">
+                    <h2 class="panel-title">Pagos por aprobar</h2>
+                    <span class="small text-muted">Los cobras tú directamente</span>
+                </div>
+                {% for pago in pagos_por_aprobar|slice:":3" %}
+                    <div class="accion">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <div class="fw-semibold">{{ pago.cliente.nombre }} {{ pago.cliente.apellido }}</div>
+                                <div class="small text-muted">{{ pago.get_servicio_tipo_display }} · {{ pago.get_metodo_pago_display }}</div>
+                            </div>
+                            <div class="accion-monto">${{ pago.monto|clp }}</div>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <form method="post" action="{% url 'pago_kine_aprobar' pago.pk %}">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-primary btn-sm">Aprobar</button>
+                            </form>
+                            <form method="post" action="{% url 'pago_kine_rechazar' pago.pk %}" data-no-loading onsubmit="return confirm('¿Rechazar este pago?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">Rechazar</button>
+                            </form>
+                            {% if pago.comprobante_pago %}
+                                <a href="{{ pago.comprobante_pago.url }}" target="_blank" rel="noopener" class="ms-auto small fw-semibold">Ver comprobante</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% empty %}
+                    {% if user.rol == 'kinesiologo' %}
+                        {% include "socios/_empty_state.html" with icon="bi-check2-circle" text="No tienes pagos esperando aprobación." %}
+                    {% else %}
+                        {% include "socios/_empty_state.html" with icon="bi-eye" text="Vista previa: aquí el kinesiólogo aprueba los pagos de sus pacientes." %}
+                    {% endif %}
+                {% endfor %}
+                {% if pagos_por_aprobar|length > 3 %}
+                    <a href="{% url 'pagos_pendientes_kine' %}" class="small fw-semibold">Ver los {{ pagos_por_aprobar|length }} pagos</a>
+                {% endif %}
+            </section>
+        {% else %}
+            <section class="panel">
+                <div class="panel-head">
+                    <h2 class="panel-title">Solicitudes nuevas</h2>
+                    <span class="small text-muted">El gimnasio las confirma</span>
+                </div>
+                {% for c in solicitudes_nuevas %}
+                    <a href="{% url detalle_url_name c.usuario_id %}" class="cita">
+                        <span class="avatar-sm m-0">{{ c.usuario|initials }}</span>
+                        <span class="flex-grow-1 overflow-hidden">
+                            <span class="d-block fw-semibold text-truncate">{{ c.usuario.nombre }} {{ c.usuario.apellido }}</span>
+                            <span class="d-block small text-muted text-truncate">{{ c.servicio.nombre }} · {{ c.fecha_solicitud|date:"j M" }}</span>
+                        </span>
+                        <span class="badge bg-warning">Solicitado</span>
+                    </a>
+                {% empty %}
+                    {% include "socios/_empty_state.html" with icon="bi-check2-circle" text="No hay solicitudes nuevas." %}
+                {% endfor %}
+            </section>
+        {% endif %}
+    </div>
+
+    <section class="panel">
+        <div class="panel-head">
+            <h2 class="panel-title">Mis pacientes</h2>
+        </div>
+        {% if contrataciones or saldos_kine %}
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" style="min-width: 560px;">
+                    <thead>
+                        <tr>
+                            <th>Paciente</th>
+                            <th>Servicio</th>
+                            <th>Estado</th>
+                            <th><span class="visually-hidden">Acciones</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in saldos_kine %}
+                            <tr>
+                                <td class="fw-semibold">{{ s.cliente.nombre }} {{ s.cliente.apellido }}</td>
+                                <td class="text-muted">Kinesiología{% if request.user.rol != 'kinesiologo' %} con {{ s.kinesiologo.nombre }}{% endif %}</td>
+                                <td><span class="badge bg-{% if s.sesiones_disponibles > 1 %}success{% elif s.sesiones_disponibles == 1 %}warning{% else %}secondary{% endif %}">{{ s.sesiones_disponibles }} sesión{{ s.sesiones_disponibles|pluralize:"es" }} disponible{{ s.sesiones_disponibles|pluralize }}</span></td>
+                                <td class="text-end"><a href="{% url detalle_url_name s.cliente_id %}" class="small fw-semibold text-decoration-none">Ver ficha</a></td>
+                            </tr>
+                        {% endfor %}
+                        {% for c in contrataciones %}
+                            <tr>
+                                <td class="fw-semibold">{{ c.usuario.nombre }} {{ c.usuario.apellido }}</td>
+                                <td class="text-muted">{{ c.servicio.nombre }} · desde {{ c.fecha_solicitud|date:"j M Y" }}</td>
+                                <td><span class="badge bg-{{ c.estado|estado_color }}">{{ c.get_estado_display }}</span></td>
+                                <td class="text-end"><a href="{% url detalle_url_name c.usuario_id %}" class="small fw-semibold text-decoration-none">Ver ficha</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {% include "socios/_empty_state.html" with icon="bi-people" text="Aún no tienes pacientes inscritos." %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

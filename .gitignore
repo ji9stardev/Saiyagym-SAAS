@@ -1,0 +1,18 @@
+# Entorno y configuración local
+venv/
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Datos que no van al repositorio
+db.sqlite3
+media/
+staticfiles/
+*.log
+
+# Carpetas ajenas al proyecto
+claude-skills/
+prototypes/
+.claude/

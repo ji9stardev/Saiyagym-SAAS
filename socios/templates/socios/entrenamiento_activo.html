@@ -1,0 +1,564 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Entrenando: {{ sesion.nombre_rutina }} - Gimnasio{% endblock %}
+{% block content %}
+<div class="tw-topbar">
+    <div class="tw-topbar-left">
+        <button type="button" class="tw-icon-btn" id="cronoPause" title="Pausar/reanudar" aria-label="Pausar o reanudar cronómetro">
+            <i class="bi bi-pause-fill"></i>
+        </button>
+        <span class="tw-crono" id="cronometro" data-inicio="{{ sesion.fecha_inicio|date:'c' }}">00:00</span>
+    </div>
+    <div class="tw-topbar-right">
+        <button type="button" class="tw-link-btn" id="volverBtn">Volver a la rutina</button>
+        <button type="button" class="tw-link-btn tw-link-danger" id="descartarBtn">Descartar</button>
+    </div>
+</div>
+
+<form method="post" id="entrenamientoForm">
+    {% csrf_token %}
+    {{ formset.management_form }}
+
+    <div class="tw-card">
+        <div id="phaseWork">
+            <div class="tw-badge" id="tcBadge">—</div>
+            <div class="tw-subhead" id="tcExercisePos">Ejercicio 1 de 1</div>
+            <h2 class="tw-title" id="tcTitle">—</h2>
+            <div class="tw-serieinfo" id="tcSerieInfo">Serie 1 de 1</div>
+
+            <button type="button" class="tw-video-btn d-none" id="videoBtn" data-bs-toggle="collapse" data-bs-target="#videoWrap">
+                <i class="bi bi-youtube me-1"></i>Ver técnica
+            </button>
+            <div class="collapse tw-video-wrap" id="videoWrap">
+                <div class="ratio ratio-16x9"><iframe id="videoFrame" src="" title="Video del ejercicio" allowfullscreen loading="lazy"></iframe></div>
+            </div>
+
+            {% for grupo in grupos %}
+                {% for form in grupo.forms %}
+                    <div class="set-panel {% if forloop.parentloop.first and forloop.first %}set-panel-active{% endif %}"
+                         data-ejercicio="{{ grupo.ejercicio.nombre }}"
+                         data-zona="{{ grupo.ejercicio.get_grupo_muscular_display }}"
+                         data-ejercicio-index="{{ forloop.parentloop.counter }}"
+                         data-ejercicios-total="{{ grupos|length }}"
+                         data-serie="{{ forloop.counter }}"
+                         data-total-series="{{ grupo.forms|length }}"
+                         data-reps-objetivo="{{ grupo.reps_objetivo }}"
+                         data-descanso="{{ grupo.descanso_segundos }}"
+                         data-video="{{ grupo.ejercicio.video_url|youtube_embed }}">
+                        {{ form.id }}
+                        <div class="tw-inputs">
+                            <label class="tw-field"><span>KG</span>{{ form.peso }}</label>
+                            <label class="tw-field"><span>REPS</span>{{ form.repeticiones }}</label>
+                        </div>
+                        {% if grupo.peso_anterior %}
+                            <div class="tw-previous"><i class="bi bi-clock-history"></i> Última vez: {{ grupo.peso_anterior.peso }}kg x {{ grupo.peso_anterior.repeticiones }}</div>
+                        {% endif %}
+                        <div class="tw-hidden-check">{{ form.completada }}</div>
+                    </div>
+                {% endfor %}
+            {% empty %}
+                <div class="tw-previous">Esta rutina no tiene ejercicios para registrar.</div>
+            {% endfor %}
+
+            {% if grupos %}
+                <button type="button" class="tw-btn-primary" id="finishSetBtn">
+                    <i class="bi bi-check-lg me-1"></i>Terminar serie y descansar
+                </button>
+            {% endif %}
+        </div>
+
+        <div id="phaseRest" class="d-none">
+            <div class="tw-rest-title">Tiempo de descanso</div>
+            <div class="tw-rest-next" id="restNext">—</div>
+            <div class="tw-ring-wrap">
+                <svg class="tw-ring" viewBox="0 0 120 120">
+                    <circle class="tw-ring-bg" cx="60" cy="60" r="54"></circle>
+                    <circle class="tw-ring-fg" id="ringFg" cx="60" cy="60" r="54"></circle>
+                </svg>
+                <div class="tw-rest-clock" id="restClock">01:00</div>
+            </div>
+            <div class="tw-chips">
+                <button type="button" class="tw-chip" data-delta="-15">-15s</button>
+                <button type="button" class="tw-chip" data-delta="15">+15s</button>
+                <button type="button" class="tw-chip" data-delta="30">+30s</button>
+            </div>
+            <button type="button" class="tw-btn-outline" id="skipRestBtn">Saltar descanso</button>
+        </div>
+
+        <div id="phaseSummary" class="d-none">
+            <div class="tw-rest-title">¡Entrenamiento completado! 🎉</div>
+            <div class="tw-summary-time" id="summaryTime">00:00</div>
+            <div class="tw-rest-next" id="summarySeries"></div>
+            <button type="submit" name="finalizar" value="1" class="tw-btn-primary">
+                <i class="bi bi-check2-circle me-1"></i>Guardar entrenamiento
+            </button>
+        </div>
+    </div>
+
+    {% if grupos %}
+        <div class="tw-progress-wrap">
+            <div class="tw-progress-label" id="progressLabel">Serie 1 de 1 totales completadas</div>
+            <div class="tw-progress-bar"><span id="progressFill" style="width:0%;"></span></div>
+        </div>
+    {% endif %}
+
+    <button type="submit" name="guardar" value="1" class="tw-btn-ghost" id="guardarBtn">Guardar progreso</button>
+</form>
+
+<form method="post" action="{% url 'descartar_entrenamiento' sesion.pk %}" id="descartarForm" class="d-none" data-no-loading>
+    {% csrf_token %}
+</form>
+
+<div id="countdownOverlay" class="countdown-overlay d-none" data-ya-empezado="{% if sesion.series_completadas > 0 %}1{% else %}0{% endif %}">
+    <div class="countdown-inner">
+        <div class="countdown-number" id="countdownNumber">3</div>
+        <div class="countdown-label" id="countdownLabel">Prepárate...</div>
+        <button type="button" class="btn btn-outline-light mt-4" id="countdownSkip">Saltar</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+    /* ---------- Barra superior ---------- */
+    .tw-topbar { display: flex; align-items: center; justify-content: space-between; padding: .25rem 0 1.4rem; flex-wrap: wrap; gap: .5rem; }
+    .tw-topbar-left { display: flex; align-items: center; gap: .7rem; }
+    .tw-icon-btn {
+        width: 38px; height: 38px; border-radius: .7rem; background: var(--surface); border: 1px solid var(--border);
+        color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .tw-icon-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .tw-crono { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem; color: #fff; }
+    .tw-topbar-right { display: flex; align-items: center; gap: 1rem; }
+    .tw-link-btn { background: transparent; border: none; color: var(--muted); font-size: .85rem; font-weight: 600; padding: 0; }
+    .tw-link-btn:hover { color: #fff; }
+    .tw-link-danger { color: #f87171; }
+    .tw-link-danger:hover { color: #fca5a5; }
+
+    /* ---------- Tarjeta central ---------- */
+    .tw-card {
+        max-width: 480px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border);
+        border-radius: 1.4rem; padding: 1.9rem 1.5rem 2.1rem; box-shadow: 0 20px 50px rgba(0,0,0,.4);
+        text-align: center;
+    }
+    .tw-badge {
+        display: inline-block; background: rgba(255,85,0,.16); color: var(--primary);
+        font-weight: 800; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase;
+        padding: .35rem .9rem; border-radius: 999px; margin-bottom: .6rem;
+    }
+    .tw-subhead { font-size: .8rem; color: var(--muted); font-weight: 600; margin-bottom: .5rem; }
+    .tw-title { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; color: #fff; font-size: clamp(1.4rem, 6vw, 2rem); line-height: 1.15; margin-bottom: .4rem; }
+    .tw-serieinfo { color: var(--muted); font-size: .95rem; margin-bottom: 1rem; }
+
+    .tw-video-btn { background: transparent; border: none; color: var(--primary); font-size: .8rem; font-weight: 700; margin-bottom: 1rem; }
+    .tw-video-wrap { margin-bottom: 1.2rem; border-radius: 1rem; overflow: hidden; }
+
+    .set-panel { display: none; }
+    .set-panel.set-panel-active { display: block; }
+    .tw-inputs { display: flex; gap: 1rem; justify-content: center; margin-bottom: .7rem; }
+    .tw-field { display: flex; flex-direction: column; gap: .5rem; font-size: .72rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+    .tw-field input {
+        width: 112px; text-align: center; font-size: 1.6rem; font-weight: 800; color: #fff;
+        background: var(--bg); border: 1px solid var(--border); border-radius: 1rem; padding: .7rem .5rem;
+    }
+    .tw-field input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(255,85,0,.2); }
+    .tw-previous { font-size: .8rem; color: var(--primary); margin-bottom: 1.3rem; font-weight: 600; }
+    .tw-hidden-check { display: none; }
+
+    .tw-btn-primary {
+        width: 100%; background: var(--primary); color: #fff; border: none; border-radius: 1rem;
+        padding: 1.1rem; font-weight: 800; font-size: 1.02rem; text-transform: uppercase; letter-spacing: .02em;
+        box-shadow: 0 10px 26px rgba(255,85,0,.35); transition: transform .12s ease, background-color .15s ease;
+    }
+    .tw-btn-primary:hover { background: var(--primary-dark); color: #fff; }
+    .tw-btn-primary:active { transform: scale(.98); }
+    .tw-btn-outline {
+        width: 100%; background: transparent; color: var(--primary); border: 2px solid var(--primary);
+        border-radius: 1rem; padding: .85rem; font-weight: 700; margin-top: .9rem; font-size: .95rem;
+    }
+    .tw-btn-outline:hover { background: rgba(255,85,0,.1); color: var(--primary); }
+    .tw-btn-ghost {
+        background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: .7rem;
+        padding: .6rem 1.2rem; font-size: .85rem; font-weight: 600; max-width: 480px; margin: 1.1rem auto 0; display: block; width: 100%;
+    }
+    .tw-btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* ---------- Fase descanso ---------- */
+    .tw-rest-title { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; color: #fff; font-size: 1.3rem; margin-bottom: .4rem; }
+    .tw-rest-next { color: var(--muted); font-size: .9rem; margin-bottom: 1.6rem; min-height: 1.3em; }
+    .tw-ring-wrap { position: relative; width: 200px; height: 200px; margin: 0 auto 1.5rem; }
+    .tw-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .tw-ring-bg { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 8; }
+    .tw-ring-fg { fill: none; stroke: var(--primary); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+    .tw-rest-clock {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        font-family: "Courier New", ui-monospace, monospace; font-weight: 800; font-size: 2.5rem; color: #fff;
+        font-variant-numeric: tabular-nums;
+    }
+    .tw-chips { display: flex; gap: .6rem; justify-content: center; }
+    .tw-chip {
+        background: var(--bg); border: 1px solid var(--border); color: #fff; border-radius: .7rem;
+        padding: .5rem 1rem; font-weight: 700; font-size: .85rem;
+    }
+    .tw-chip:hover { border-color: var(--primary); color: var(--primary); }
+
+    .tw-summary-time {
+        font-family: var(--font-display); font-weight: 900; font-size: 3rem; color: var(--primary);
+        margin: .5rem 0 1rem; font-variant-numeric: tabular-nums;
+    }
+
+    .tw-progress-wrap { max-width: 480px; margin: 1.4rem auto 0; }
+    .tw-progress-label { font-size: .78rem; color: var(--muted); text-align: center; margin-bottom: .4rem; }
+    .tw-progress-bar { height: 6px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+    .tw-progress-bar span { display: block; height: 100%; background: var(--primary); transition: width .4s ease; }
+
+    .countdown-overlay {
+        position: fixed; inset: 0; z-index: 2000; background: rgba(5,5,6,.94);
+        display: flex; align-items: center; justify-content: center;
+    }
+    .countdown-overlay.d-none { display: none !important; }
+    .countdown-inner { text-align: center; }
+    .countdown-number {
+        font-family: var(--font-display); font-size: 7rem; font-weight: 800; color: var(--primary);
+        line-height: 1; min-width: 4ch;
+    }
+    .countdown-number.countdown-pop { animation: countdownPop .5s ease; }
+    @keyframes countdownPop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); } }
+    .countdown-label { font-size: 1.1rem; color: var(--text); text-transform: uppercase; letter-spacing: .05em; margin-top: .5rem; }
+    body.countdown-active { overflow: hidden; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    /* ---------- Web Audio beeps (sin archivos externos) ---------- */
+    var audioCtx = null;
+    function getAudioCtx() {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+    }
+    window.beep = function (freq, duracionMs, tipo) {
+        var ctx = getAudioCtx();
+        if (!ctx) return;
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = tipo || 'sine';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.16;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duracionMs / 1000);
+        osc.stop(ctx.currentTime + duracionMs / 1000 + 0.03);
+    };
+})();
+
+window.cronoPausado = false;
+
+(function () {
+    /* ---------- Cronómetro con pausa/reanudar ---------- */
+    var el = document.getElementById('cronometro');
+    var pauseBtn = document.getElementById('cronoPause');
+    if (!el) return;
+    var inicio = new Date(el.dataset.inicio).getTime();
+    var pausadoDesde = null, offsetPausaMs = 0;
+
+    function actualizar() {
+        if (window.cronoPausado) return;
+        var segundos = Math.max(0, Math.floor((Date.now() - inicio - offsetPausaMs) / 1000));
+        var m = Math.floor(segundos / 60).toString().padStart(2, '0');
+        var s = (segundos % 60).toString().padStart(2, '0');
+        el.textContent = m + ':' + s;
+    }
+    actualizar();
+    setInterval(actualizar, 1000);
+
+    if (pauseBtn) {
+        pauseBtn.addEventListener('click', function () {
+            window.cronoPausado = !window.cronoPausado;
+            pauseBtn.innerHTML = window.cronoPausado ? '<i class="bi bi-play-fill"></i>' : '<i class="bi bi-pause-fill"></i>';
+            if (window.cronoPausado) {
+                pausadoDesde = Date.now();
+            } else {
+                offsetPausaMs += Date.now() - pausadoDesde;
+                actualizar();
+            }
+        });
+    }
+})();
+
+(function () {
+    /* ---------- Cuenta regresiva inicial 3-2-1 ---------- */
+    var overlay = document.getElementById('countdownOverlay');
+    if (!overlay) return;
+    if (overlay.dataset.yaEmpezado === '1') return;
+
+    var numberEl = document.getElementById('countdownNumber');
+    var labelEl = document.getElementById('countdownLabel');
+    var secuencia = [
+        { texto: '3', freq: 440, dur: 120 },
+        { texto: '2', freq: 440, dur: 120 },
+        { texto: '1', freq: 440, dur: 120 },
+        { texto: '¡A entrenar!', freq: 880, dur: 320 },
+    ];
+    var idx = 0;
+
+    function cerrar() {
+        overlay.classList.add('d-none');
+        document.body.classList.remove('countdown-active');
+    }
+
+    function paso() {
+        if (idx >= secuencia.length) { cerrar(); return; }
+        var item = secuencia[idx];
+        numberEl.textContent = item.texto;
+        labelEl.textContent = idx < 3 ? 'Prepárate...' : '';
+        numberEl.classList.remove('countdown-pop');
+        void numberEl.offsetWidth;
+        numberEl.classList.add('countdown-pop');
+        window.beep(item.freq, item.dur);
+        idx++;
+        setTimeout(paso, idx === secuencia.length ? 700 : 800);
+    }
+
+    overlay.classList.remove('d-none');
+    document.body.classList.add('countdown-active');
+    document.getElementById('countdownSkip').addEventListener('click', cerrar);
+    paso();
+})();
+
+(function () {
+    /* ---------- Secuencia guiada: ejecutando serie -> descanso -> siguiente ---------- */
+    var paneles = Array.prototype.slice.call(document.querySelectorAll('.set-panel'));
+    if (!paneles.length) return;
+
+    var STORAGE_KEY = 'entrenoEstado_{{ sesion.pk }}';
+    var RADIO = 54, CIRCUNFERENCIA = 2 * Math.PI * RADIO;
+    var ringFg = document.getElementById('ringFg');
+    if (ringFg) { ringFg.style.strokeDasharray = CIRCUNFERENCIA; ringFg.style.strokeDashoffset = 0; }
+
+    var idx = 0;
+    var fase = 'trabajo'; // 'trabajo' | 'descanso' | 'resumen'
+    var descansoTotal = 0, descansoRestante = 0;
+    var descansoInterval = null, descansoSonoFinal = false;
+
+    var phaseWork = document.getElementById('phaseWork');
+    var phaseRest = document.getElementById('phaseRest');
+    var phaseSummary = document.getElementById('phaseSummary');
+
+    function panelActual() { return paneles[idx]; }
+    function panelSiguiente() { return paneles[idx + 1]; }
+    function fmt(seg) {
+        seg = Math.max(0, seg);
+        var m = Math.floor(seg / 60).toString().padStart(2, '0');
+        var s = (seg % 60).toString().padStart(2, '0');
+        return m + ':' + s;
+    }
+
+    function guardarEstado() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                idx: idx, fase: fase, descansoRestante: descansoRestante, descansoTotal: descansoTotal, ts: Date.now(),
+            }));
+        } catch (e) { /* no crítico */ }
+    }
+    function borrarEstado() {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    }
+
+    function actualizarProgreso() {
+        var total = paneles.length;
+        var hechas = paneles.filter(function (p) { return p.querySelector('.set-check').checked; }).length;
+        var label = document.getElementById('progressLabel');
+        var fill = document.getElementById('progressFill');
+        if (label) label.textContent = 'Serie ' + hechas + ' de ' + total + ' totales completadas';
+        if (fill) fill.style.width = (total ? (hechas / total * 100) : 0) + '%';
+    }
+
+    function mostrarPanel(panel) {
+        paneles.forEach(function (p) { p.classList.toggle('set-panel-active', p === panel); });
+    }
+
+    function renderTrabajo() {
+        var panel = panelActual();
+        mostrarPanel(panel);
+        document.getElementById('tcBadge').textContent = panel.dataset.zona;
+        document.getElementById('tcExercisePos').textContent = 'Ejercicio ' + panel.dataset.ejercicioIndex + ' de ' + panel.dataset.ejerciciosTotal;
+        document.getElementById('tcTitle').textContent = panel.dataset.ejercicio;
+        var info = 'Serie ' + panel.dataset.serie + ' de ' + panel.dataset.totalSeries;
+        if (panel.dataset.repsObjetivo) info += ' • Meta: ' + panel.dataset.repsObjetivo + ' reps';
+        document.getElementById('tcSerieInfo').textContent = info;
+
+        var videoBtn = document.getElementById('videoBtn');
+        var videoFrame = document.getElementById('videoFrame');
+        var videoWrap = document.getElementById('videoWrap');
+        if (panel.dataset.video) {
+            videoBtn.classList.remove('d-none');
+            videoFrame.src = panel.dataset.video;
+        } else {
+            videoBtn.classList.add('d-none');
+            videoFrame.src = '';
+            videoWrap.classList.remove('show');
+        }
+
+        phaseWork.classList.remove('d-none');
+        phaseRest.classList.add('d-none');
+        phaseSummary.classList.add('d-none');
+        actualizarProgreso();
+    }
+
+    function renderDescanso() {
+        var sig = panelSiguiente();
+        var next = document.getElementById('restNext');
+        next.textContent = sig
+            ? 'A continuación: ' + sig.dataset.ejercicio + ' (Serie ' + sig.dataset.serie + ')'
+            : 'Última serie de la rutina';
+        actualizarRing();
+        phaseWork.classList.add('d-none');
+        phaseRest.classList.remove('d-none');
+        phaseSummary.classList.add('d-none');
+    }
+
+    function actualizarRing() {
+        document.getElementById('restClock').textContent = fmt(descansoRestante);
+        if (ringFg && descansoTotal > 0) {
+            var proporcion = Math.max(0, Math.min(1, descansoRestante / descansoTotal));
+            ringFg.style.strokeDashoffset = CIRCUNFERENCIA * (1 - proporcion);
+        }
+    }
+
+    function iniciarDescanso() {
+        var panel = panelActual();
+        fase = 'descanso';
+        descansoTotal = parseInt(panel.dataset.descanso, 10) || 60;
+        descansoRestante = descansoTotal;
+        descansoSonoFinal = false;
+        renderDescanso();
+        if (descansoInterval) clearInterval(descansoInterval);
+        descansoInterval = setInterval(tickDescanso, 1000);
+        guardarEstado();
+    }
+
+    function tickDescanso() {
+        descansoRestante -= 1;
+        if (descansoRestante === 3 || descansoRestante === 2 || descansoRestante === 1) {
+            window.beep(440, 110);
+        } else if (descansoRestante <= 0 && !descansoSonoFinal) {
+            window.beep(880, 320);
+            descansoSonoFinal = true;
+            if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+        }
+        actualizarRing();
+        guardarEstado();
+        if (descansoRestante <= 0) {
+            clearInterval(descansoInterval);
+            descansoInterval = null;
+            avanzar();
+        }
+    }
+
+    function avanzar() {
+        if (idx < paneles.length - 1) {
+            idx++;
+            fase = 'trabajo';
+            renderTrabajo();
+            guardarEstado();
+        } else {
+            mostrarResumen();
+        }
+    }
+
+    function mostrarResumen() {
+        if (descansoInterval) { clearInterval(descansoInterval); descansoInterval = null; }
+        fase = 'resumen';
+        phaseWork.classList.add('d-none');
+        phaseRest.classList.add('d-none');
+        phaseSummary.classList.remove('d-none');
+        document.getElementById('summaryTime').textContent = document.getElementById('cronometro').textContent;
+        var hechas = paneles.filter(function (p) { return p.querySelector('.set-check').checked; }).length;
+        document.getElementById('summarySeries').textContent = hechas + ' de ' + paneles.length + ' series completadas';
+        actualizarProgreso();
+        borrarEstado();
+    }
+
+    document.getElementById('finishSetBtn').addEventListener('click', function () {
+        var check = panelActual().querySelector('.set-check');
+        if (!check.checked) check.checked = true;
+        iniciarDescanso();
+    });
+    document.getElementById('skipRestBtn').addEventListener('click', function () {
+        if (descansoInterval) { clearInterval(descansoInterval); descansoInterval = null; }
+        avanzar();
+    });
+    document.querySelectorAll('.tw-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+            var delta = parseInt(chip.dataset.delta, 10) || 0;
+            descansoRestante = Math.max(0, descansoRestante + delta);
+            if (descansoRestante > descansoTotal) descansoTotal = descansoRestante;
+            actualizarRing();
+            guardarEstado();
+        });
+    });
+    document.getElementById('volverBtn').addEventListener('click', function () {
+        document.getElementById('guardarBtn').click();
+    });
+    document.getElementById('descartarBtn').addEventListener('click', function () {
+        if (confirm('¿Descartar este entrenamiento sin guardar?')) {
+            document.getElementById('descartarForm').submit();
+        }
+    });
+
+    /* Restaurar si el usuario recargó la página o cambió de pestaña sin querer */
+    (function restaurar() {
+        var raw = null;
+        try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+        var estado = null;
+        if (raw) { try { estado = JSON.parse(raw); } catch (e) { estado = null; } }
+
+        var primeraPendiente = paneles.findIndex(function (p) { return !p.querySelector('.set-check').checked; });
+        if (primeraPendiente === -1) { idx = paneles.length - 1; renderTrabajo(); return; }
+
+        if (estado && typeof estado.idx === 'number' && estado.idx === primeraPendiente && estado.fase === 'descanso') {
+            idx = estado.idx;
+            descansoTotal = estado.descansoTotal || (parseInt(panelActual().dataset.descanso, 10) || 60);
+            var transcurrido = Math.floor((Date.now() - estado.ts) / 1000);
+            descansoRestante = Math.max(0, (estado.descansoRestante || 0) - transcurrido);
+            fase = 'descanso';
+            if (descansoRestante <= 0) {
+                avanzar();
+            } else {
+                descansoSonoFinal = false;
+                renderDescanso();
+                if (descansoInterval) clearInterval(descansoInterval);
+                descansoInterval = setInterval(tickDescanso, 1000);
+                guardarEstado();
+            }
+        } else {
+            idx = primeraPendiente;
+            fase = 'trabajo';
+            renderTrabajo();
+            guardarEstado();
+        }
+    })();
+})();
+
+(function () {
+    /* ---------- Evitar que la pantalla se apague durante el entrenamiento ---------- */
+    var wakeLock = null;
+    function pedirWakeLock() {
+        if (!('wakeLock' in navigator)) return;
+        navigator.wakeLock.request('screen').then(function (lock) {
+            wakeLock = lock;
+        }).catch(function () { /* no crítico: algunos navegadores lo bloquean sin gesto reciente */ });
+    }
+    pedirWakeLock();
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') pedirWakeLock();
+    });
+})();
+</script>
+{% endblock %}

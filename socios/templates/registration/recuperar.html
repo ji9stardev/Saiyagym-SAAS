@@ -1,0 +1,20 @@
+{% extends "registration/_auth_base.html" %}
+{% block title %}Recuperar contraseña{% endblock %}
+{% block content %}
+<h1>Recuperar contraseña</h1>
+<p class="lead">Escribe el correo que tienes registrado y te enviaremos un enlace para crear una contraseña nueva.</p>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% include "registration/_campo_auth.html" with campo=form.email %}
+  <button type="submit" class="btn">Enviar enlace</button>
+</form>
+<div class="foot">
+  ¿No tienes correo registrado?
+  {% if config_sitio.whatsapp %}
+    <a href="https://wa.me/{{ config_sitio.whatsapp }}?text=Hola%2C%20olvid%C3%A9%20mi%20contrase%C3%B1a" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
+  {% else %}
+    Pídele al gimnasio que te genere una nueva.
+  {% endif %}
+  <br><a href="{% url 'login' %}">Volver a iniciar sesión</a>
+</div>
+{% endblock %}

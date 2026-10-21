@@ -1,0 +1,509 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from .forms import PagoServicioKineForm, PerfilKinesiologoForm, normalizar_whatsapp
+from .models import (
+    Membresia, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
+    ContratacionServicio, EvaluacionFisica, EvaluacionNutricional, Ejercicio, MiembroEquipo, PlanNutricional, Rutina, SaldoSesionesKinesiologia, SesionKinesiologia, ServicioAdicional, Usuario,
+)
+
+
+class KinesiologiaTestBase(TestCase):
+    def setUp(self):
+        self.kine = Usuario.objects.create_user("11111111-1", "clave", nombre="Ana", apellido="Kine", rol=Usuario.Rol.KINESIOLOGO)
+        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio")
+        plan = Plan.objects.create(nombre="Mensual", precio=20000)
+        hoy = date.today()
+        membresia = Membresia.objects.create(usuario=self.socio, plan=plan, fecha_inicio=hoy, fecha_fin=hoy + timedelta(days=30))
+        Pago.objects.create(membresia=membresia, periodo=hoy.strftime("%Y-%m"), monto=20000,
+                            fecha_vencimiento=hoy, estado=Pago.Estado.PAGADO)
+        PerfilKinesiologo.objects.create(profesional=self.kine, tarifa_sesion_individual=15000, tarifa_pack_5=65000)
+
+    def crear_pago(self, sesiones=5, estado=PagoServicioKine.Estado.PENDIENTE):
+        return PagoServicioKine.objects.create(
+            cliente=self.socio, kinesiologo=self.kine, servicio_tipo=PagoServicioKine.TipoServicio.PACK_5,
+            sesiones_otorgadas=sesiones, monto=65000, metodo_pago=PagoServicioKine.MetodoPago.EFECTIVO_DIRECTO,
+            estado=estado,
+        )
+
+    def saldo(self):
+        s = SaldoSesionesKinesiologia.objects.filter(cliente=self.socio, kinesiologo=self.kine).first()
+        return s.sesiones_disponibles if s else 0
+
+
+class AprobarRechazarPagoKineTests(KinesiologiaTestBase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.kine)
+
+    def test_aprobar_dos_veces_suma_sesiones_una_sola_vez(self):
+        pago = self.crear_pago()
+        url = reverse("pago_kine_aprobar", args=[pago.pk])
+        self.client.post(url)
+        self.client.post(url)
+        self.assertEqual(self.saldo(), 5)
+
+    def test_aprobar_pago_rechazado_no_suma(self):
+        pago = self.crear_pago(estado=PagoServicioKine.Estado.RECHAZADO)
+        self.client.post(reverse("pago_kine_aprobar", args=[pago.pk]))
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, PagoServicioKine.Estado.RECHAZADO)
+        self.assertEqual(self.saldo(), 0)
+
+    def test_no_se_puede_rechazar_pago_aprobado(self):
+        pago = self.crear_pago()
+        self.client.post(reverse("pago_kine_aprobar", args=[pago.pk]))
+        self.client.post(reverse("pago_kine_rechazar", args=[pago.pk]))
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, PagoServicioKine.Estado.APROBADO)
+        self.assertEqual(self.saldo(), 5)
+
+    def test_rechazar_pendiente(self):
+        pago = self.crear_pago()
+        self.client.post(reverse("pago_kine_rechazar", args=[pago.pk]))
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, PagoServicioKine.Estado.RECHAZADO)
+
+
+class SolicitarPagoKineTests(KinesiologiaTestBase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.socio)
+
+    def url(self, tipo, kine=None):
+        return reverse("solicitar_pago_kine", args=[(kine or self.kine).pk, tipo])
+
+    def test_pack_sin_precio_da_404(self):
+        self.assertEqual(self.client.get(self.url("pack_10")).status_code, 404)
+        resp = self.client.post(self.url("pack_10"), {"metodo_pago": "efectivo_directo"})
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(PagoServicioKine.objects.exists())
+
+    def test_kinesiologo_inactivo_da_404(self):
+        self.kine.activo = False
+        self.kine.save()
+        self.assertEqual(self.client.get(self.url("individual")).status_code, 404)
+
+    def test_pago_con_precio_usa_tarifa(self):
+        self.client.post(self.url("pack_5"), {"metodo_pago": "efectivo_directo"})
+        pago = PagoServicioKine.objects.get()
+        self.assertEqual(pago.monto, Decimal("65000"))
+        self.assertEqual(pago.sesiones_otorgadas, 5)
+
+    def test_servicios_no_crea_perfiles(self):
+        otro = Usuario.objects.create_user("33333333-3", "clave", nombre="Sin", apellido="Tarifas", rol=Usuario.Rol.KINESIOLOGO)
+        resp = self.client.get(reverse("servicios"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(PerfilKinesiologo.objects.filter(profesional=otro).exists())
+
+
+class PanelYSesionesKineTests(KinesiologiaTestBase):
+    def setUp(self):
+        super().setUp()
+        SaldoSesionesKinesiologia.objects.create(cliente=self.socio, kinesiologo=self.kine, sesiones_disponibles=1)
+        self.client.force_login(self.kine)
+
+    def test_panel_lista_clientes_con_saldo(self):
+        resp = self.client.get(reverse("panel_kinesiologo"))
+        self.assertEqual(resp.context["total_clientes"], 1)
+        self.assertContains(resp, reverse("detalle_cliente_kinesiologo", args=[self.socio.pk]))
+
+    def test_registrar_sesion_descuenta_y_no_baja_de_cero(self):
+        url = reverse("registrar_sesion_kine", args=[self.socio.pk])
+        self.client.post(url, {"asistio": "on"})
+        self.assertEqual(self.saldo(), 0)
+        self.client.post(url, {"asistio": "on"})
+        self.assertEqual(self.saldo(), 0)
+        self.assertFalse(NotaProfesional.objects.exists())
+
+
+class FormulariosKineTests(TestCase):
+    def test_tarifa_negativa_invalida(self):
+        form = PerfilKinesiologoForm(data={"tarifa_sesion_individual": "-15000"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("tarifa_sesion_individual", form.errors)
+
+    def comprobante(self, nombre, contenido):
+        return PagoServicioKineForm(
+            data={"metodo_pago": "transferencia"},
+            files={"comprobante_pago": SimpleUploadedFile(nombre, contenido)},
+        )
+
+    def test_rechaza_html(self):
+        self.assertFalse(self.comprobante("comprobante.html", b"<script>alert(1)</script>").is_valid())
+
+    def test_rechaza_html_disfrazado_de_png(self):
+        self.assertFalse(self.comprobante("comprobante.png", b"<script>alert(1)</script>").is_valid())
+
+    def test_acepta_pdf_y_png(self):
+        self.assertTrue(self.comprobante("c.pdf", b"%PDF-1.4 contenido").is_valid())
+        self.assertTrue(self.comprobante("c.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20).is_valid())
+
+
+class WhatsappProfesionalTests(TestCase):
+    def setUp(self):
+        self.nutri = Usuario.objects.create_user("44444444-4", "clave", nombre="Sofía", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
+        ServicioAdicional.objects.create(nombre="Nutricionista", precio=20000, rol_profesional=Usuario.Rol.NUTRICIONISTA)
+
+    def test_normaliza_numero_chileno(self):
+        self.assertEqual(normalizar_whatsapp("+56 9 1234 5678"), "56912345678")
+        self.assertEqual(normalizar_whatsapp("9 1234 5678"), "56912345678")
+        self.assertEqual(normalizar_whatsapp(""), "")
+
+    def test_profesional_guarda_su_whatsapp_y_aparece_en_la_landing(self):
+        self.client.force_login(self.nutri)
+        resp = self.client.post(reverse("contacto_profesional"), {"whatsapp": "9 8765 4321"})
+        self.assertRedirects(resp, reverse("contacto_profesional"))
+        self.nutri.refresh_from_db()
+        self.assertEqual(self.nutri.whatsapp, "56987654321")
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("inicio")), "wa.me/56987654321")
+
+    def test_numero_invalido_no_se_guarda(self):
+        self.client.force_login(self.nutri)
+        resp = self.client.post(reverse("contacto_profesional"), {"whatsapp": "123"})
+        self.assertEqual(resp.status_code, 200)
+        self.nutri.refresh_from_db()
+        self.assertEqual(self.nutri.whatsapp, "")
+
+    def test_socio_no_puede_entrar(self):
+        socio = Usuario.objects.create_user("55555555-5", "clave", nombre="Juan", apellido="Socio")
+        self.client.force_login(socio)
+        self.assertEqual(self.client.get(reverse("contacto_profesional")).status_code, 302)
+
+
+class CuentaMiembroEquipoTests(TestCase):
+    def setUp(self):
+        self.admin = Usuario.objects.create_user("10000000-8", "clave", nombre="Ad", apellido="Min", rol=Usuario.Rol.ADMIN)
+        self.client.force_login(self.admin)
+
+    def datos(self, **extra):
+        return {"nombre": "Camila Rojas Soto", "cargo": "nutricionista", "rut": "12.345.678-5", "orden": 0, "activo": "on", **extra}
+
+    def test_nutricionista_crea_cuenta_con_su_rol(self):
+        resp = self.client.post(reverse("equipo_create"), self.datos(), follow=True)
+        miembro = MiembroEquipo.objects.get()
+        self.assertEqual(miembro.usuario.rut, "12345678-5")
+        self.assertEqual(miembro.usuario.rol, Usuario.Rol.NUTRICIONISTA)
+        self.assertEqual((miembro.usuario.nombre, miembro.usuario.apellido), ("Camila", "Rojas Soto"))
+        aviso = [str(m) for m in resp.context["messages"] if "Contraseña" in str(m)][0]
+        clave = aviso.split("Contraseña: ")[1].split(" ")[0]
+        self.assertTrue(miembro.usuario.check_password(clave))
+
+    def test_rut_obligatorio_para_kine(self):
+        resp = self.client.post(reverse("equipo_create"), self.datos(cargo="kinesiologo", rut=""))
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(MiembroEquipo.objects.exists())
+
+    def test_personal_trainer_no_crea_cuenta(self):
+        self.client.post(reverse("equipo_create"), self.datos(cargo="personal_trainer", rut=""))
+        self.assertIsNone(MiembroEquipo.objects.get().usuario)
+
+    def test_editar_no_duplica_y_ajusta_rol(self):
+        self.client.post(reverse("equipo_create"), self.datos())
+        miembro = MiembroEquipo.objects.get()
+        self.client.post(reverse("equipo_update", args=[miembro.pk]), self.datos(cargo="kinesiologo"))
+        miembro.refresh_from_db()
+        self.assertEqual(Usuario.objects.filter(rut="12345678-5").count(), 1)
+        self.assertEqual(miembro.usuario.rol, Usuario.Rol.KINESIOLOGO)
+
+    def test_rut_repetido(self):
+        resp = self.client.post(reverse("equipo_create"), self.datos(rut="10000000-8"))
+        self.assertContains(resp, "Ya existe un usuario con ese RUT")
+
+
+class AgregarEjercicioRutinaTests(TestCase):
+    def setUp(self):
+        self.socio = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Socia")
+        hoy = date.today()
+        membresia = Membresia.objects.create(usuario=self.socio, plan=Plan.objects.create(nombre="Mensual", precio=20000),
+                                             fecha_inicio=hoy, fecha_fin=hoy + timedelta(days=30))
+        Pago.objects.create(membresia=membresia, periodo=hoy.strftime("%Y-%m"), monto=20000,
+                            fecha_vencimiento=hoy, estado=Pago.Estado.PAGADO)
+        self.client.force_login(self.socio)
+        self.ejercicios = [Ejercicio.objects.create(nombre=f"Ejercicio {i}") for i in range(4)]
+
+    def test_pagina_trae_boton_y_fila_plantilla(self):
+        resp = self.client.get(reverse("mi_rutina_create"))
+        self.assertContains(resp, 'id="agregarEjercicio"')
+        self.assertContains(resp, "__prefix__")
+
+    def test_guarda_fila_agregada_con_el_boton(self):
+        resp = self.client.get(reverse("mi_rutina_create"))
+        prefix = resp.context["formset"].prefix
+        datos = {"nombre": "Full body", "objetivo": "",
+                 f"{prefix}-TOTAL_FORMS": "4", f"{prefix}-INITIAL_FORMS": "0",
+                 f"{prefix}-MIN_NUM_FORMS": "0", f"{prefix}-MAX_NUM_FORMS": "1000"}
+        for i, ej in enumerate(self.ejercicios):
+            datos.update({f"{prefix}-{i}-ejercicio": ej.pk, f"{prefix}-{i}-series": 3,
+                          f"{prefix}-{i}-repeticiones": "12", f"{prefix}-{i}-descanso_segundos": 60,
+                          f"{prefix}-{i}-orden": i})
+        self.client.post(reverse("mi_rutina_create"), datos)
+        self.assertEqual(Rutina.objects.get().items.count(), 4)
+
+
+class SesionKinesiologiaTests(KinesiologiaTestBase):
+    def setUp(self):
+        super().setUp()
+        self.saldo = SaldoSesionesKinesiologia.objects.create(cliente=self.socio, kinesiologo=self.kine, sesiones_disponibles=2)
+        self.client.force_login(self.kine)
+        self.url = reverse("registrar_sesion_kine", args=[self.socio.pk])
+
+    def datos(self, **extra):
+        base = {
+            "asistio": "on", "dolor_antes": "6", "dolor_despues": "4",
+            "subjetivo": "Menos dolor al subir escaleras", "objetivo": "Flexión mejora", "plan": "Progresar sentadilla",
+            "tecnicas": ["Terapia manual", "Crioterapia"], "ejercicios_casa": "Puente 3x12\nSentadilla 3x10",
+            "medicion_nombre_1": "Flexión rodilla (°)", "medicion_valor_1": "110",
+        }
+        base.update(extra)
+        return base
+
+    def test_sesion_se_guarda_y_descuenta_del_pack(self):
+        resp = self.client.post(self.url, self.datos())
+        self.assertRedirects(resp, reverse("evolucion_kine", args=[self.socio.pk]))
+        sesion = SesionKinesiologia.objects.get()
+        self.assertTrue(sesion.descontada)
+        self.assertEqual(sesion.mediciones, [{"nombre": "Flexión rodilla (°)", "valor": 110.0}])
+        self.assertEqual(sesion.tecnicas, ["Terapia manual", "Crioterapia"])
+        self.assertEqual(sesion.ejercicios_lista, ["Puente 3x12", "Sentadilla 3x10"])
+        self.saldo.refresh_from_db()
+        self.assertEqual(self.saldo.sesiones_disponibles, 1)
+
+    def test_ausencia_no_descuenta(self):
+        datos = self.datos()
+        datos.pop("asistio")
+        self.client.post(self.url, datos)
+        self.assertFalse(SesionKinesiologia.objects.get().descontada)
+        self.saldo.refresh_from_db()
+        self.assertEqual(self.saldo.sesiones_disponibles, 2)
+
+    def test_medicion_sin_valor_es_error(self):
+        resp = self.client.post(self.url, self.datos(medicion_valor_1=""))
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(SesionKinesiologia.objects.exists())
+
+    def test_evolucion_compara_con_sesion_anterior(self):
+        self.client.post(self.url, self.datos())
+        self.client.post(self.url, self.datos(dolor_despues="3", medicion_valor_1="118"))
+        resp = self.client.get(reverse("evolucion_kine", args=[self.socio.pk]))
+        self.assertEqual(resp.status_code, 200)
+        ultima = resp.context["sesiones"][0]
+        self.assertEqual(ultima.numero, 2)
+        textos = {c["nombre"]: (c["texto"], c["tono"]) for c in ultima.cambios}
+        self.assertEqual(textos["Flexión rodilla (°)"], ("+8 vs. sesión anterior", "bien"))
+        self.assertEqual(textos["Dolor al terminar"], ("−1 vs. sesión anterior", "bien"))
+        self.assertEqual(len(resp.context["graficos_mediciones"]), 1)
+
+    def test_formulario_precarga_mediciones_anteriores(self):
+        self.client.post(self.url, self.datos())
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.context["form"]["medicion_nombre_1"].initial, "Flexión rodilla (°)")
+
+    def test_socio_no_puede_registrar(self):
+        self.client.force_login(self.socio)
+        self.client.post(self.url, self.datos())
+        self.assertFalse(SesionKinesiologia.objects.exists())
+
+
+class FichaPacienteTests(KinesiologiaTestBase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.kine)
+        self.url = reverse("detalle_cliente_kinesiologo", args=[self.socio.pk])
+
+    def test_pestanas_se_muestran(self):
+        for tab in ("resumen", "consulta", "historial"):
+            resp = self.client.get(self.url + "?tab=" + tab)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.context["tab"], tab)
+        self.assertNotIn("plan", dict(resp.context["pestanas"]))
+
+    def test_registrar_consulta_con_recomendaciones_y_hora(self):
+        resp = self.client.post(self.url + "?tab=consulta", {
+            "tipo": "control", "texto": "Dolor de hombro", "tecnicas": ["Terapia manual"],
+            "que_se_hizo": "Movilización", "recomendaciones": "Hielo 10 min\nPausas activas",
+            "recomendaciones_visibles": "on", "proxima_cita": "2030-01-15", "proxima_cita_hora": "10:30",
+        })
+        self.assertRedirects(resp, self.url + "?tab=historial")
+        nota = NotaProfesional.objects.get()
+        self.assertEqual(nota.recomendaciones_lista, ["Hielo 10 min", "Pausas activas"])
+        self.assertEqual(nota.tecnicas, ["Terapia manual"])
+        self.assertEqual(nota.proxima_cita_hora.strftime("%H:%M"), "10:30")
+        self.assertFalse(EvaluacionFisica.objects.exists())
+
+    def test_evaluacion_opcional_se_guarda_si_tiene_peso(self):
+        self.client.post(self.url + "?tab=consulta", {"tipo": "control", "texto": "Control", "eval-peso_kg": "70.5"})
+        self.assertEqual(EvaluacionFisica.objects.get().peso_kg, Decimal("70.5"))
+
+    def test_hora_sin_dia_es_error(self):
+        resp = self.client.post(self.url + "?tab=consulta", {"tipo": "control", "texto": "x", "proxima_cita_hora": "10:00"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(NotaProfesional.objects.exists())
+
+    def test_horario_ocupado_aparece_en_la_agenda(self):
+        NotaProfesional.objects.create(profesional=self.kine, socio=self.socio, texto="x",
+                                       proxima_cita=date.today() + timedelta(days=3), proxima_cita_hora="11:00")
+        resp = self.client.get(self.url + "?tab=consulta")
+        self.assertIn("11:00", resp.context["ocupados_json"])
+
+    def test_socio_ve_recomendaciones_visibles(self):
+        NotaProfesional.objects.create(profesional=self.kine, socio=self.socio, texto="x", recomendaciones="Hielo diario")
+        NotaProfesional.objects.create(profesional=self.kine, socio=self.socio, texto="y", recomendaciones="Secreta",
+                                       recomendaciones_visibles=False)
+        self.client.force_login(self.socio)
+        resp = self.client.get(reverse("mi_cuenta"))
+        self.assertContains(resp, "Hielo diario")
+        self.assertNotContains(resp, "Secreta")
+
+
+class PlanNutricionalTests(TestCase):
+    def setUp(self):
+        self.nutri = Usuario.objects.create_user("44444444-4", "clave", nombre="Sofía", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
+        self.socio = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Socia")
+        self.client.force_login(self.nutri)
+        self.url = reverse("detalle_cliente_nutricionista", args=[self.socio.pk])
+
+    def test_nutricionista_tiene_pestana_plan(self):
+        resp = self.client.get(self.url + "?tab=plan")
+        self.assertEqual(resp.context["tab"], "plan")
+
+    def test_guardar_plan_y_socio_lo_ve(self):
+        datos = {"tipo_form": "plan", "kcal_meta": "1800", "proteinas_meta": "110", "recomendaciones": "Agua 2 litros",
+                 "p_cereales_0": "2", "p_carnes_2": "3", "menu_0": "Pan integral con huevo"}
+        resp = self.client.post(self.url + "?tab=plan", datos)
+        self.assertRedirects(resp, self.url + "?tab=plan")
+        plan = PlanNutricional.objects.get()
+        self.assertEqual(plan.porciones["cereales"], [2, 0, 0, 0, 0])
+        self.assertEqual(plan.totales(), {"kcal": 2 * 140 + 3 * 65, "proteinas": 2 * 3 + 3 * 11})
+        self.client.force_login(self.socio)
+        resp = self.client.get(reverse("mi_plan_nutricional"))
+        self.assertContains(resp, "Pan integral con huevo")
+        self.assertContains(resp, "1800")
+
+    def test_kine_no_puede_guardar_plan(self):
+        kine = Usuario.objects.create_user("11111111-1", "clave", nombre="K", apellido="K", rol=Usuario.Rol.KINESIOLOGO)
+        self.client.force_login(kine)
+        resp = self.client.post(reverse("detalle_cliente_kinesiologo", args=[self.socio.pk]), {"tipo_form": "plan", "kcal_meta": "1800"})
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(PlanNutricional.objects.exists())
+
+
+class EvaluacionNutricionalTests(TestCase):
+    def setUp(self):
+        self.nutri = Usuario.objects.create_user("44444444-4", "clave", nombre="Sofía", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
+        self.socio = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Socia", telefono="+56 9 1111 2222")
+        servicio = ServicioAdicional.objects.create(nombre="Nutrición", precio=20000, rol_profesional=Usuario.Rol.NUTRICIONISTA)
+        ContratacionServicio.objects.create(usuario=self.socio, servicio=servicio, estado=ContratacionServicio.Estado.CONFIRMADO)
+        self.client.force_login(self.nutri)
+        self.url = reverse("detalle_cliente_nutricionista", args=[self.socio.pk])
+
+    def datos(self, **extra):
+        base = {
+            "tipo_form": "evaluacion", "tipo": "inicial", "objetivo": "bajar_grasa", "motivo": "Bajar grasa",
+            "peso_kg": "68.4", "talla_cm": "163", "cintura_cm": "78", "cadera_cm": "101",
+            "sexo": "F", "edad": "29", "factor_actividad": "1.550", "ajuste_calorico": "-15",
+            "r24_hora_0": "07:30", "r24_detalle_0": "Pan con mantequilla", "frec_verduras": "3",
+            "pliegue_triceps": "14", "pliegue_abdominal": "21",
+        }
+        base.update(extra)
+        return base
+
+    def test_evaluacion_calcula_requerimiento_e_indices(self):
+        resp = self.client.post(self.url + "?tab=evaluacion", self.datos())
+        self.assertRedirects(resp, self.url + "?tab=plan")
+        ev = EvaluacionNutricional.objects.get()
+        # Mifflin mujer: 10*68.4 + 6.25*163 - 5*29 - 161 = 1396.75; ×1.55 ×0.85
+        self.assertEqual(ev.kcal_meta, round(1396.75 * 1.55 * 0.85))
+        self.assertEqual(ev.proteinas_g, round(1.8 * 68.4))
+        self.assertEqual(ev.imc, 25.7)
+        self.assertEqual(ev.icc, 0.77)
+        self.assertEqual(ev.suma_pliegues, 35.0)
+        self.assertEqual(ev.recordatorio_24h, [{"tiempo": "Desayuno", "hora": "07:30", "detalle": "Pan con mantequilla"}])
+        self.assertEqual(ev.frecuencia_consumo, {"verduras": 3})
+
+    def test_plan_se_precarga_con_la_meta_de_la_evaluacion(self):
+        self.client.post(self.url + "?tab=evaluacion", self.datos())
+        resp = self.client.get(self.url + "?tab=plan")
+        ev = EvaluacionNutricional.objects.get()
+        self.assertEqual(resp.context["plan_form"].initial["kcal_meta"], ev.kcal_meta)
+
+    def test_seguimiento_compara_controles(self):
+        self.client.post(self.url + "?tab=evaluacion", self.datos())
+        self.client.post(self.url + "?tab=evaluacion", self.datos(tipo="control", peso_kg="66.0", adherencia="80"))
+        resp = self.client.get(self.url + "?tab=seguimiento")
+        peso = next(r for r in resp.context["resumen_seguimiento"] if r["nombre"] == "Peso")
+        self.assertEqual((peso["diff"], peso["tono"]), (-2.4, "bien"))
+
+    def test_panel_avisa_pauta_por_enviar_y_control_vencido(self):
+        self.client.post(self.url + "?tab=evaluacion", self.datos())
+        NotaProfesional.objects.create(profesional=self.nutri, socio=self.socio, texto="x",
+                                       proxima_cita=date.today() - timedelta(days=4))
+        NotaProfesional.objects.filter(socio=self.socio).update(fecha=timezone.now() - timedelta(days=10))
+        EvaluacionNutricional.objects.update(fecha=timezone.now() - timedelta(days=10))
+        resp = self.client.get(reverse("panel_nutricionista"))
+        self.assertEqual([p["socio"] for p in resp.context["pautas_por_enviar"]], [self.socio])
+        self.assertEqual(resp.context["controles_vencidos"][0]["dias"], 4)
+
+    def test_kine_no_puede_registrar_evaluacion_nutricional(self):
+        kine = Usuario.objects.create_user("11111111-1", "clave", nombre="K", apellido="K", rol=Usuario.Rol.KINESIOLOGO)
+        self.client.force_login(kine)
+        resp = self.client.post(reverse("detalle_cliente_kinesiologo", args=[self.socio.pk]), self.datos())
+        self.assertEqual(resp.status_code, 404)
+
+
+class ContrasenaTests(TestCase):
+    def setUp(self):
+        self.socio = Usuario.objects.create_user("20000000-5", "ClaveVieja123", nombre="Ana", apellido="Socia", email="ana@correo.cl")
+
+    def test_cambiar_contrasena(self):
+        self.client.force_login(self.socio)
+        resp = self.client.post(reverse("cambiar_contrasena"), {
+            "old_password": "ClaveVieja123", "new_password1": "Gimnasio#2026x", "new_password2": "Gimnasio#2026x",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.socio.refresh_from_db()
+        self.assertTrue(self.socio.check_password("Gimnasio#2026x"))
+
+    def test_recuperar_por_correo_flujo_completo(self):
+        from django.core import mail
+        resp = self.client.post(reverse("recuperar_contrasena"), {"email": "ANA@correo.cl"})
+        self.assertRedirects(resp, reverse("recuperar_enviado"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("20000000-5", mail.outbox[0].body)
+        enlace = next(l for l in mail.outbox[0].body.split() if "/recuperar-contrasena/" in l)
+        ruta = enlace.split("://", 1)[1].split("/", 1)[1]
+        resp = self.client.get("/" + ruta, follow=True)
+        url_form = resp.redirect_chain[-1][0]
+        resp = self.client.post(url_form, {"new_password1": "Gimnasio#2026x", "new_password2": "Gimnasio#2026x"})
+        self.assertRedirects(resp, reverse("recuperar_listo"))
+        self.socio.refresh_from_db()
+        self.assertTrue(self.socio.check_password("Gimnasio#2026x"))
+
+    def test_correo_de_usuario_inactivo_no_recibe_enlace(self):
+        from django.core import mail
+        self.socio.activo = False
+        self.socio.save()
+        self.client.post(reverse("recuperar_contrasena"), {"email": "ana@correo.cl"})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_admin_genera_contrasena_nueva(self):
+        admin = Usuario.objects.create_user("10000000-8", "clave", nombre="Ad", apellido="Min", rol=Usuario.Rol.ADMIN)
+        self.client.force_login(admin)
+        resp = self.client.post(reverse("restablecer_contrasena", args=[self.socio.pk]), follow=True)
+        aviso = [str(m) for m in resp.context["messages"] if "Nueva contraseña" in str(m)][0]
+        clave = aviso.split(": ")[1].split(" ")[0]
+        self.socio.refresh_from_db()
+        self.assertTrue(self.socio.check_password(clave))
+
+    def test_socio_no_puede_restablecer_a_otro(self):
+        otro = Usuario.objects.create_user("30000000-1", "clave", nombre="Otro", apellido="Socio")
+        self.client.force_login(self.socio)
+        self.client.post(reverse("restablecer_contrasena", args=[otro.pk]))
+        otro.refresh_from_db()
+        self.assertTrue(otro.check_password("clave"))

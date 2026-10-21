@@ -1,0 +1,11 @@
+{% autoescape off %}Hola {{ user.nombre }},
+
+Recibimos una solicitud para cambiar la contraseña de tu cuenta en {{ site_name }}.
+
+Crea tu contraseña nueva en este enlace:
+{{ protocol }}://{{ domain }}{% url 'recuperar_nueva' uidb64=uid token=token %}
+
+Tu usuario para entrar es tu RUT: {{ user.rut }}
+
+Si no pediste este cambio, ignora este correo: tu contraseña actual sigue funcionando.
+{% endautoescape %}

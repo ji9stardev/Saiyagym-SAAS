@@ -1,0 +1,63 @@
+{% extends "member_base.html" %}
+{% block title %}Mi plan nutricional - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .plan { display: flex; flex-direction: column; gap: 1.25rem; max-width: 820px; }
+    .plan-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.1rem; letter-spacing: .02em; text-transform: uppercase; }
+    .resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: 1rem; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-align: center; }
+    .resumen strong { display: block; font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; line-height: 1.2; }
+    .resumen span { font-size: .78rem; color: var(--muted); }
+    .comida { padding: 1rem 1.15rem; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: .5rem; }
+    .comida h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; letter-spacing: .04em; text-transform: uppercase; }
+    .chip { display: inline-flex; padding: .2rem .65rem; border-radius: 999px; background: var(--surface-2); font-size: .8rem; color: var(--text-2); }
+    .claves { padding: 1rem 1.15rem; border-radius: 16px; background: rgba(255,94,0,.08); border: 1px solid #3a2a1e; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="plan">
+    <header>
+        {% if plan %}<div class="text-muted small">De {{ plan.profesional.nombre }} {{ plan.profesional.apellido }} · {{ plan.fecha|date:"j \d\e F Y" }}</div>{% endif %}
+        <h1 class="plan-title">Mi plan nutricional</h1>
+    </header>
+
+    {% if plan %}
+        <div class="resumen">
+            <div><strong>{{ plan.kcal_meta }}</strong><span>kcal al día</span></div>
+            <div><strong>{{ comidas|length }}</strong><span>comidas</span></div>
+            <div><strong>{% if plan.proteinas_meta %}{{ plan.proteinas_meta }} g{% else %}—{% endif %}</strong><span>proteínas</span></div>
+        </div>
+
+        {% for c in comidas %}
+            <article class="comida">
+                <h2>{{ c.tiempo }}</h2>
+                {% if c.porciones %}
+                    <div class="d-flex flex-wrap gap-1">{% for p in c.porciones %}<span class="chip">{{ p }}</span>{% endfor %}</div>
+                {% endif %}
+                {% if c.ejemplo %}<div><span class="fw-semibold" style="color: #ff8a3d;">Por ejemplo:</span> {{ c.ejemplo }}</div>{% endif %}
+            </article>
+        {% endfor %}
+
+        {% if plan.recomendaciones_lista %}
+            <section class="claves">
+                <h2 class="h5 mb-2">Recomendaciones</h2>
+                <ol class="mb-0 ps-3">{% for r in plan.recomendaciones_lista %}<li>{{ r }}</li>{% endfor %}</ol>
+            </section>
+        {% endif %}
+
+        {% if plan.profesional.whatsapp %}
+            <a href="https://wa.me/{{ plan.profesional.whatsapp }}?text=Hola%2C%20tengo%20una%20duda%20sobre%20mi%20plan%20nutricional" target="_blank" rel="noopener" class="btn btn-primary align-self-start">
+                <i class="bi bi-whatsapp me-1"></i>Escribir a {{ plan.profesional.nombre }}
+            </a>
+        {% endif %}
+    {% else %}
+        <div class="card">
+            <div class="card-body">
+                {% include "socios/_empty_state.html" with icon="bi-egg-fried" text="Aún no tienes un plan nutricional. Cuando tu nutricionista lo arme, aparecerá aquí." %}
+                <div class="text-center"><a href="{% url 'servicios' %}" class="btn btn-outline-primary">Agendar con nutrición</a></div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

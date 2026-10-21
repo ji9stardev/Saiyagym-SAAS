@@ -1,0 +1,60 @@
+{% load socios_extras %}
+<a href="{{ panel_url }}" class="brand text-decoration-none mb-3 px-2 d-flex align-items-center gap-2">
+    {% if config_sitio.logo %}
+        <img src="{{ config_sitio.logo.url }}" alt="{{ config_sitio.nombre_gimnasio|default:'Gimnasio' }}" style="height: 40px; width: auto;">
+    {% else %}
+        <span class="brand-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+        <span class="text-truncate">{{ config_sitio.nombre_gimnasio|default:"Gimnasio" }}</span>
+    {% endif %}
+    <span class="brand-tag">{{ tag }}</span>
+</a>
+<ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del profesional">
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'panel_kinesiologo' or url_name == 'panel_nutricionista' or 'detalle_cliente' in url_name %}active{% endif %}" href="{{ panel_url }}">
+            <i class="bi bi-grid-1x2"></i>Mi panel
+        </a>
+    </li>
+    {% if es_kine %}
+        <li class="nav-section-label">Mis cobros</li>
+        <li class="nav-item">
+            <a class="nav-link {% if url_name == 'pagos_pendientes_kine' %}active{% endif %}" href="{% url 'pagos_pendientes_kine' %}">
+                <i class="bi bi-inbox"></i>Pagos por aprobar
+                {% if pagos_kine_pendientes_nav %}<span class="nav-badge">{{ pagos_kine_pendientes_nav }}</span>{% endif %}
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if url_name == 'configuracion_kinesiologo' %}active{% endif %}" href="{% url 'configuracion_kinesiologo' %}">
+                <i class="bi bi-cash-stack"></i>Mis tarifas
+            </a>
+        </li>
+    {% endif %}
+    {% if user.rol == 'kinesiologo' or user.rol == 'nutricionista' %}
+        <li class="nav-section-label">Perfil</li>
+        <li class="nav-item">
+            <a class="nav-link {% if url_name == 'contacto_profesional' %}active{% endif %}" href="{% url 'contacto_profesional' %}">
+                <i class="bi bi-whatsapp"></i>Mi contacto
+            </a>
+        </li>
+    {% endif %}
+</ul>
+<div class="mt-4 d-flex flex-column gap-2">
+    {% if user.rol == 'admin' or user.is_staff %}
+        <a href="{% url 'dashboard' %}" class="view-switch-btn"><i class="bi bi-arrow-left me-1"></i>Volver al panel admin</a>
+    {% endif %}
+    {% if user.is_authenticated %}
+        <div class="sidebar-user d-flex align-items-center gap-2">
+            <span class="avatar-circle">{{ user|initials }}</span>
+            <div class="flex-grow-1 overflow-hidden">
+                <div class="text-white small fw-semibold text-truncate">{{ user.nombre }} {{ user.apellido }}</div>
+                <div class="small text-truncate" style="color: var(--muted);">{{ user.get_rol_display }}</div>
+            </div>
+            <a href="{% url 'cambiar_contrasena' %}" class="btn btn-icon" aria-label="Cambiar contraseña" title="Cambiar contraseña"><i class="bi bi-key"></i></a>
+            <form method="post" action="{% url 'logout' %}" data-no-loading>
+                {% csrf_token %}
+                <button type="submit" class="btn btn-icon" aria-label="Cerrar sesión" title="Cerrar sesión">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </form>
+        </div>
+    {% endif %}
+</div>

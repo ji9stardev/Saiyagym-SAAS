@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Equipo - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h3>Equipo</h3>
+        <div class="text-muted">Entrenadores y profesionales que se muestran en la sección "Nuestro equipo" de la página principal.</div>
+    </div>
+    <a href="{% url 'equipo_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nuevo miembro</a>
+</div>
+
+<div class="row g-3">
+    {% for miembro in miembros %}
+        <div class="col-md-6 col-lg-4">
+            <a href="{% url 'equipo_update' miembro.pk %}" class="text-decoration-none text-dark">
+                <div class="card stat-card h-100 {% if not miembro.activo %}opacity-75{% endif %}">
+                    {% if miembro.foto %}
+                        <img src="{{ miembro.foto.url }}" class="card-img-top" style="height: 200px; object-fit: cover;" alt="{{ miembro.nombre }}">
+                    {% else %}
+                        <div class="card-img-top d-flex align-items-center justify-content-center" style="height: 200px; background: rgba(232,89,12,.12);">
+                            <i class="bi bi-person fs-1 text-muted"></i>
+                        </div>
+                    {% endif %}
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <span class="fw-semibold">{{ miembro.nombre }}</span>
+                            {% if miembro.activo %}<span class="badge bg-success">Visible</span>{% else %}<span class="badge bg-secondary">Oculto</span>{% endif %}
+                        </div>
+                        {% if miembro.cargo %}<div class="text-muted small">{{ miembro.get_cargo_display }}</div>{% endif %}
+                        {% if miembro.usuario %}<div class="small mt-1"><i class="bi bi-key me-1"></i>Cuenta: {{ miembro.usuario.rut }}</div>{% endif %}
+                    </div>
+                </div>
+            </a>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <div class="card stat-card">
+                {% include "socios/_empty_state.html" with icon="bi-person-vcard" text="Aún no hay miembros del equipo." %}
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

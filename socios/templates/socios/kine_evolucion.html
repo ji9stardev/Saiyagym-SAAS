@@ -1,0 +1,159 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}Evolución · {{ socio.nombre }} {{ socio.apellido }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .evo { display: flex; flex-direction: column; gap: 1.25rem; }
+    .evo-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.1rem; letter-spacing: .02em; text-transform: uppercase; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: .9rem; }
+    .panel-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.15rem; }
+    .kpi-label { font-size: .85rem; color: var(--muted); }
+    .kpi-value { font-family: var(--font-display); font-size: 1.9rem; font-weight: 600; line-height: 1.2; }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+    .chart { display: flex; align-items: flex-end; gap: .75rem; height: 160px; border-bottom: 1px solid var(--border); }
+    .chart-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .25rem; height: 100%; }
+    .chart-pair { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; height: 100%; }
+    .bar { width: 40%; max-width: 18px; border-radius: 4px 4px 1px 1px; }
+    .bar-antes { background: #52525b; }
+    .bar-despues { background: var(--primary); }
+    .bar-med { width: 100%; max-width: 36px; border-radius: 6px 6px 1px 1px; background: var(--border-strong); }
+    .bar-med.ultima { background: var(--primary); }
+    .chart-labels { display: flex; gap: .75rem; }
+    .chart-labels span { flex: 1; min-width: 0; text-align: center; font-size: .75rem; color: var(--muted); }
+    .legend { display: inline-flex; gap: .75rem; font-size: .78rem; color: var(--muted); }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+    .sesion { border-radius: 14px; background: var(--surface-2); padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .6rem; }
+    .cambios { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem; }
+    .cambio { border-radius: 10px; background: var(--bg); padding: .55rem .75rem; }
+    .cambio-valor { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; }
+    .tono-bien { color: var(--success); }
+    .tono-mal { color: var(--danger); }
+    .tono-neutro { color: var(--muted); }
+    .nota-label { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--primary-dark); }
+    .chip { display: inline-flex; padding: .2rem .65rem; border-radius: 999px; background: var(--bg); font-size: .8rem; color: var(--text-2); }
+    .chip-ej { background: var(--primary-soft); color: #ff8a3d; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="evo">
+    <div class="small text-muted"><a href="{% url 'panel_kinesiologo' %}" class="text-decoration-none">Mi panel</a> / <a href="{% url 'detalle_cliente_kinesiologo' socio.pk %}" class="text-decoration-none">{{ socio.nombre }} {{ socio.apellido }}</a> / Evolución</div>
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <h1 class="evo-title">Evolución de {{ socio.nombre }}</h1>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'detalle_cliente_kinesiologo' socio.pk %}" class="btn btn-outline-secondary">Ficha</a>
+            <a href="{% url 'registrar_sesion_kine' socio.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Registrar sesión</a>
+        </div>
+    </header>
+
+    <section class="kpis" aria-label="Resumen del avance">
+        <div class="kpi">
+            <div class="kpi-label">Sesiones realizadas</div>
+            <div class="kpi-value">{{ sesiones|length }}</div>
+            <div class="small text-muted">{% if ausencias %}{{ ausencias }} ausencia{{ ausencias|pluralize }}{% else %}Sin ausencias{% endif %}</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Dolor al terminar</div>
+            {% if dolor_inicio is not None %}
+                <div class="kpi-value">{{ dolor_inicio }} → <span class="{% if dolor_actual < dolor_inicio %}tono-bien{% elif dolor_actual > dolor_inicio %}tono-mal{% endif %}">{{ dolor_actual }}</span></div>
+                <div class="small text-muted">de la primera a la última sesión</div>
+            {% else %}
+                <div class="kpi-value">—</div><div class="small text-muted">Sin registros de dolor</div>
+            {% endif %}
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Pack de sesiones</div>
+            <div class="kpi-value">{% if saldo %}{{ saldo.sesiones_disponibles }}{% else %}—{% endif %}</div>
+            <div class="small text-muted">{% if saldo %}sesiones restantes{% else %}sin pack comprado{% endif %}</div>
+        </div>
+        {% with ultima=sesiones.0 %}
+        <div class="kpi">
+            <div class="kpi-label">Próxima cita</div>
+            <div class="kpi-value" style="font-size: 1.5rem;">{% if ultima.proxima_cita %}{{ ultima.proxima_cita|date:"j M" }}{% else %}—{% endif %}</div>
+            <div class="small text-muted">{% if ultima.proxima_cita %}{{ ultima.proxima_cita|date:"l" }}{% else %}sin agendar{% endif %}</div>
+        </div>
+        {% endwith %}
+    </section>
+
+    {% if sesiones %}
+        <div class="charts">
+            {% if grafico_dolor %}
+                <section class="panel">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                        <h2 class="panel-title">Dolor por sesión</h2>
+                        <span class="legend"><span><i style="background:#52525b"></i>Al llegar</span><span><i style="background:var(--primary)"></i>Al terminar</span></span>
+                    </div>
+                    <div class="chart" role="img" aria-label="Dolor por sesión: {% for g in grafico_dolor %}sesión {{ g.n }}, {{ g.antes|default:'—' }} a {{ g.despues|default:'—' }}{% if not forloop.last %}; {% endif %}{% endfor %}">
+                        {% for g in grafico_dolor %}
+                            <div class="chart-col"><div class="chart-pair">
+                                <div class="bar bar-antes" style="height: {{ g.alto_antes }}%;"></div>
+                                <div class="bar bar-despues" style="height: {{ g.alto_despues }}%;"></div>
+                            </div></div>
+                        {% endfor %}
+                    </div>
+                    <div class="chart-labels" aria-hidden="true">{% for g in grafico_dolor %}<span>S{{ g.n }}</span>{% endfor %}</div>
+                </section>
+            {% endif %}
+            {% for m in graficos_mediciones %}
+                <section class="panel">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                        <h2 class="panel-title">{{ m.nombre }}</h2>
+                        <span class="small text-muted">{{ m.inicio|floatformat:"-1" }} → <strong class="text-white">{{ m.actual|floatformat:"-1" }}</strong></span>
+                    </div>
+                    <div class="chart" role="img" aria-label="{{ m.nombre }} por sesión: {% for p in m.puntos %}sesión {{ p.n }}, {{ p.valor|floatformat:'-1' }}{% if not forloop.last %}; {% endif %}{% endfor %}">
+                        {% for p in m.puntos %}
+                            <div class="chart-col">
+                                <span class="small text-muted">{{ p.valor|floatformat:"-1" }}</span>
+                                <div class="bar-med {% if forloop.last %}ultima{% endif %}" style="height: {{ p.alto }}%;"></div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <div class="chart-labels" aria-hidden="true">{% for p in m.puntos %}<span>S{{ p.n }}</span>{% endfor %}</div>
+                </section>
+            {% endfor %}
+        </div>
+
+        <section class="panel">
+            <h2 class="panel-title">Todas las sesiones</h2>
+            {% for s in sesiones %}
+                <article class="sesion">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                        <strong>Sesión {{ s.numero }} · {{ s.fecha|date:"l j \d\e F" }}</strong>
+                        {% if s.dolor_antes is not None or s.dolor_despues is not None %}
+                            <span class="small text-muted">Dolor {{ s.dolor_antes|default:"—" }} → <strong class="text-white">{{ s.dolor_despues|default:"—" }}</strong></span>
+                        {% endif %}
+                    </div>
+                    {% if s.cambios %}
+                        <div class="cambios">
+                            {% for c in s.cambios %}
+                                <div class="cambio">
+                                    <div class="small text-muted">{{ c.nombre }}</div>
+                                    <div class="cambio-valor">{{ c.valor|floatformat:"-1" }}{{ c.unidad }}</div>
+                                    <div class="small fw-semibold tono-{{ c.tono }}">{{ c.texto }}</div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if s.subjetivo %}<div><div class="nota-label">Lo que contó</div><div>{{ s.subjetivo|linebreaksbr }}</div></div>{% endif %}
+                    {% if s.objetivo %}<div><div class="nota-label">Lo que se observó</div><div>{{ s.objetivo|linebreaksbr }}</div></div>{% endif %}
+                    {% if s.plan %}<div><div class="nota-label">Plan que quedó</div><div>{{ s.plan|linebreaksbr }}</div></div>{% endif %}
+                    {% if s.tecnicas %}
+                        <div class="d-flex flex-wrap gap-1">{% for t in s.tecnicas %}<span class="chip">{{ t }}</span>{% endfor %}</div>
+                    {% endif %}
+                    {% if s.ejercicios_lista %}
+                        <div class="d-flex flex-wrap gap-1">{% for e in s.ejercicios_lista %}<span class="chip chip-ej">{{ e }}</span>{% endfor %}</div>
+                    {% endif %}
+                </article>
+            {% endfor %}
+        </section>
+    {% else %}
+        <section class="panel">
+            {% include "socios/_empty_state.html" with icon="bi-graph-up" text="Aún no hay sesiones registradas. Registra la primera para empezar a ver su evolución." %}
+            <a href="{% url 'registrar_sesion_kine' socio.pk %}" class="btn btn-primary align-self-center">Registrar primera sesión</a>
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

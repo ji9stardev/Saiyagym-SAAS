@@ -1,0 +1,115 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Mis rutinas - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2 d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+        <h3 class="fw-bold mb-0">Mis rutinas</h3>
+        <div class="text-muted">Elige tu rutina y toca "Ver ejercicio" si no sabes cómo hacer alguno.</div>
+    </div>
+    <a href="{% url 'mi_rutina_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Crear rutina</a>
+</div>
+
+{% if entrenamiento_en_progreso %}
+    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div><i class="bi bi-stopwatch me-1"></i>Tienes un entrenamiento en curso: <strong>{{ entrenamiento_en_progreso.nombre_rutina }}</strong></div>
+        <a href="{% url 'entrenamiento_activo' entrenamiento_en_progreso.pk %}" class="btn btn-dark btn-sm">Continuar</a>
+    </div>
+{% endif %}
+
+<div class="card mb-4">
+    {% for rutina in rutinas %}
+        <div class="{% if not forloop.first %}border-top{% endif %}" style="border-color: var(--border) !important;">
+            <div class="routine-row d-flex align-items-center justify-content-between p-3" role="button"
+                 data-bs-toggle="collapse" data-bs-target="#rutina-{{ rutina.pk }}" aria-expanded="false">
+                <div>
+                    <div class="fw-bold">{{ rutina.nombre }}{% if rutina.objetivo %} <span class="fw-normal text-muted">· {{ rutina.objetivo }}</span>{% endif %}</div>
+                    <small class="text-muted">
+                        {{ rutina.total_ejercicios }} ejercicio{{ rutina.total_ejercicios|pluralize }} ·
+                        {% if rutina.creada_por_socio %}Creada por ti{% else %}Asignada por tu entrenador{% endif %}
+                    </small>
+                </div>
+                <i class="bi bi-chevron-down chevron text-muted fs-5"></i>
+            </div>
+            <div class="collapse" id="rutina-{{ rutina.pk }}">
+                <div class="p-3 pt-0">
+                    {% include "socios/_body_diagram.html" with grupos=rutina.grupos_trabajados grupo_choices=grupo_choices %}
+
+                    <form method="post" action="{% url 'iniciar_entrenamiento' rutina.pk %}" class="my-3">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-primary" {% if entrenamiento_en_progreso %}disabled{% endif %}>
+                            <i class="bi bi-play-fill me-1"></i>Comenzar entrenamiento
+                        </button>
+                        {% if rutina.creada_por_socio %}
+                            <a href="{% url 'mi_rutina_update' rutina.pk %}" class="btn btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Editar</a>
+                        {% endif %}
+                    </form>
+
+                    {% for zona in rutina.zonas %}
+                        <div class="d-flex align-items-center gap-2 mt-3 mb-1">
+                            <i class="bi {{ zona.valor|grupo_icon }}" style="color: var(--primary);"></i>
+                            <span class="fw-semibold small text-uppercase" style="letter-spacing: .04em;">{{ zona.label }}</span>
+                        </div>
+                        <div class="list-group list-group-flush border rounded" style="border-color: var(--border) !important;">
+                            {% for item in zona.items %}
+                                <div class="list-group-item">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div>
+                                            <div class="fw-semibold">{{ item.ejercicio.nombre }}</div>
+                                            <small class="text-muted">
+                                                {{ item.series }} series x {{ item.repeticiones }} rep.
+                                                {% if item.notas %}· {{ item.notas }}{% endif %}
+                                            </small>
+                                        </div>
+                                        {% if item.ejercicio.video_url %}
+                                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#video-{{ item.pk }}">
+                                                <i class="bi bi-youtube me-1"></i>Ver ejercicio
+                                            </button>
+                                        {% else %}
+                                            <span class="badge bg-secondary">Sin video</span>
+                                        {% endif %}
+                                    </div>
+                                    {% if item.ejercicio.video_url %}
+                                        <div class="collapse mt-3" id="video-{{ item.pk }}">
+                                            <div class="ratio ratio-16x9">
+                                                <iframe src="{{ item.ejercicio.video_url|youtube_embed }}" title="{{ item.ejercicio.nombre }}" allowfullscreen loading="lazy"></iframe>
+                                            </div>
+                                            {% if item.ejercicio.descripcion %}
+                                                <p class="text-muted small mt-2 mb-0">{{ item.ejercicio.descripcion }}</p>
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% empty %}
+                        <p class="text-muted mb-0">Esta rutina todavía no tiene ejercicios cargados.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        {% include "socios/_empty_state.html" with icon="bi-lightning-charge" text="Aún no tienes rutinas. Crea la tuya o pídele una a tu entrenador." %}
+    {% endfor %}
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        Entrenamientos recientes
+        <a href="{% url 'historial_entrenamientos' %}" class="small text-decoration-none">Ver historial <i class="bi bi-arrow-right"></i></a>
+    </div>
+    <div class="list-group list-group-flush">
+        {% for sesion in ultimos_entrenamientos %}
+            <a href="{% url 'detalle_entrenamiento' sesion.pk %}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="fw-semibold">{{ sesion.nombre_rutina }}</div>
+                    <small class="text-muted">{{ sesion.fecha_inicio|date:"d/m/Y" }} · {{ sesion.series_completadas }} series</small>
+                </div>
+                <span class="badge bg-secondary">{{ sesion.volumen_total|clp }} kg</span>
+            </a>
+        {% empty %}
+            {% include "socios/_empty_state.html" with icon="bi-clock-history" text="Aún no has completado ningún entrenamiento." %}
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,882 @@
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+
+class UsuarioManager(BaseUserManager):
+    def create_user(self, rut, password=None, **extra_fields):
+        if not rut:
+            raise ValueError("El usuario debe tener un RUT")
+        usuario = self.model(rut=rut, **extra_fields)
+        usuario.set_password(password)
+        usuario.save(using=self._db)
+        return usuario
+
+    def create_superuser(self, rut, password=None, **extra_fields):
+        extra_fields.setdefault("rol", Usuario.Rol.ADMIN)
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        return self.create_user(rut, password, **extra_fields)
+
+
+class Usuario(AbstractBaseUser, PermissionsMixin):
+    class Rol(models.TextChoices):
+        SOCIO = "socio", "Socio"
+        ADMIN = "admin", "Administrador"
+        KINESIOLOGO = "kinesiologo", "Kinesiólogo"
+        NUTRICIONISTA = "nutricionista", "Nutricionista"
+
+    rut = models.CharField(max_length=12, unique=True)
+    codigo_socio = models.CharField(
+        max_length=20, unique=True, blank=True, null=True,
+        verbose_name="Código de socio",
+        help_text="ID que usaba el gimnasio en el registro manual (opcional, para socios antiguos).",
+    )
+    nombre = models.CharField(max_length=100)
+    apellido = models.CharField(max_length=100)
+    email = models.EmailField(blank=True)
+    telefono = models.CharField(max_length=20, blank=True)
+    whatsapp = models.CharField(
+        max_length=20, blank=True,
+        help_text="WhatsApp de contacto público (kinesiólogo/nutricionista), con código de país, solo dígitos. Ej: 56912345678",
+    )
+    rol =models.CharField(max_length=20, choices=Rol.choices, default=Rol.SOCIO)
+    activo = models.BooleanField(default=True)
+    fecha_registro = models.DateField(auto_now_add=True)
+
+    is_staff = models.BooleanField(default=False)
+
+    objects = UsuarioManager()
+
+    USERNAME_FIELD = "rut"
+    REQUIRED_FIELDS = ["nombre", "apellido"]
+
+    def __str__(self):
+        return f"{self.rut} - {self.nombre} {self.apellido}"
+
+    @property
+    def is_active(self):
+        return self.activo
+
+    @is_active.setter
+    def is_active(self, value):
+        self.activo = value
+
+
+class Plan(models.Model):
+    nombre = models.CharField(max_length=50)
+    descripcion = models.TextField(blank=True)
+    precio = models.DecimalField(max_digits=10, decimal_places=2)
+    duracion_meses = models.PositiveSmallIntegerField(default=1)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Membresia(models.Model):
+    class Estado(models.TextChoices):
+        ACTIVA = "activa", "Activa"
+        VENCIDA = "vencida", "Vencida"
+        CANCELADA = "cancelada", "Cancelada"
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="membresias")
+    plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="membresias")
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ACTIVA)
+
+    def __str__(self):
+        return f"{self.usuario} - {self.plan} ({self.estado})"
+
+
+class Pago(models.Model):
+    class Estado(models.TextChoices):
+        PAGADO = "pagado", "Pagado"
+        PENDIENTE = "pendiente", "Pendiente"
+        ATRASADO = "atrasado", "Atrasado"
+
+    class MetodoPago(models.TextChoices):
+        EFECTIVO = "efectivo", "Efectivo"
+        TRANSFERENCIA = "transferencia", "Transferencia"
+        MERCADO_PAGO = "mercado_pago", "Mercado Pago"
+
+    membresia = models.ForeignKey(Membresia, on_delete=models.CASCADE, related_name="pagos")
+    periodo = models.CharField(max_length=7, help_text="Formato AAAA-MM, ej: 2026-08")
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    fecha_vencimiento = models.DateField()
+    fecha_pago = models.DateField(null=True, blank=True)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE)
+    metodo_pago = models.CharField(max_length=20, choices=MetodoPago.choices, blank=True)
+    comprobante = models.FileField(upload_to="comprobantes/", blank=True, null=True)
+    mercadopago_payment_id = models.CharField(max_length=50, blank=True)
+
+    class Meta:
+        unique_together = ("membresia", "periodo")
+        ordering = ["-periodo"]
+
+    def __str__(self):
+        return f"{self.membresia.usuario.rut} - {self.periodo} ({self.estado})"
+
+    def save(self, *args, **kwargs):
+        if self.estado != self.Estado.PAGADO and self.fecha_vencimiento < date.today():
+            self.estado = self.Estado.ATRASADO
+        super().save(*args, **kwargs)
+
+
+# ---------- Rutinas ----------
+
+class Ejercicio(models.Model):
+    class GrupoMuscular(models.TextChoices):
+        PIERNAS = "piernas", "Piernas"
+        ESPALDA = "espalda", "Espalda"
+        PECHO = "pecho", "Pecho"
+        BRAZOS = "brazos", "Brazos"
+        HOMBROS = "hombros", "Hombros"
+        CORE = "core", "Core"
+        CARDIO = "cardio", "Cardio"
+        CUERPO_COMPLETO = "cuerpo_completo", "Cuerpo completo"
+
+    nombre = models.CharField(max_length=100)
+    descripcion = models.TextField(blank=True)
+    grupo_muscular = models.CharField(max_length=20, choices=GrupoMuscular.choices, default=GrupoMuscular.CUERPO_COMPLETO)
+    video_url = models.URLField(blank=True, help_text="Link de YouTube que muestra cómo hacer el ejercicio.")
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Rutina(models.Model):
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="rutinas")
+    nombre = models.CharField(max_length=100)
+    objetivo = models.CharField(max_length=200, blank=True)
+    fecha_asignacion = models.DateField(auto_now_add=True)
+    activa = models.BooleanField(default=True)
+    creada_por_socio = models.BooleanField(
+        default=False, verbose_name="Creada por el socio",
+        help_text="Si el propio socio la armó (a diferencia de una asignada por el entrenador).",
+    )
+
+    class Meta:
+        ordering = ["-fecha_asignacion", "-id"]
+
+    def __str__(self):
+        return f"{self.nombre} - {self.usuario}"
+
+
+class RutinaEjercicio(models.Model):
+    rutina = models.ForeignKey(Rutina, on_delete=models.CASCADE, related_name="items")
+    ejercicio = models.ForeignKey(Ejercicio, on_delete=models.PROTECT, related_name="rutina_items")
+    series = models.PositiveSmallIntegerField(default=3)
+    repeticiones = models.CharField(max_length=20, default="12", help_text="Ej: 12 o 8-12")
+    descanso_segundos = models.PositiveSmallIntegerField(
+        default=60, verbose_name="Descanso (segundos)",
+        help_text="Tiempo de descanso sugerido entre series, en segundos.",
+    )
+    peso_objetivo = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True, verbose_name="Peso objetivo (kg)",
+        help_text="Peso sugerido para este ejercicio. Se precarga al iniciar el entrenamiento si el socio no tiene un peso registrado antes.",
+    )
+    orden = models.PositiveSmallIntegerField(default=0)
+    notas = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["orden", "id"]
+
+    def __str__(self):
+        return f"{self.ejercicio} ({self.series}x{self.repeticiones})"
+
+
+class SesionEntrenamiento(models.Model):
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="entrenamientos")
+    rutina = models.ForeignKey(Rutina, on_delete=models.SET_NULL, null=True, blank=True, related_name="entrenamientos")
+    nombre_rutina = models.CharField(max_length=100, help_text="Copia del nombre de la rutina al momento de entrenar.")
+    fecha_inicio = models.DateTimeField(auto_now_add=True)
+    fecha_fin = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-fecha_inicio"]
+
+    def __str__(self):
+        return f"{self.nombre_rutina} - {self.usuario} ({self.fecha_inicio:%d/%m/%Y})"
+
+    @property
+    def en_progreso(self):
+        return self.fecha_fin is None
+
+    @property
+    def duracion(self):
+        fin = self.fecha_fin or timezone.now()
+        return fin - self.fecha_inicio
+
+    @property
+    def volumen_total(self):
+        completadas = self.series.filter(completada=True)
+        return sum((s.peso * s.repeticiones for s in completadas), Decimal("0"))
+
+    @property
+    def series_completadas(self):
+        return self.series.filter(completada=True).count()
+
+
+class SerieRegistrada(models.Model):
+    sesion = models.ForeignKey(SesionEntrenamiento, on_delete=models.CASCADE, related_name="series")
+    ejercicio = models.ForeignKey(Ejercicio, on_delete=models.PROTECT, related_name="series_registradas")
+    orden_ejercicio = models.PositiveSmallIntegerField(default=0)
+    numero_serie = models.PositiveSmallIntegerField(default=1)
+    peso = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    repeticiones = models.PositiveSmallIntegerField(default=0)
+    completada = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["orden_ejercicio", "numero_serie"]
+
+    def __str__(self):
+        return f"{self.ejercicio} - serie {self.numero_serie}"
+
+
+# ---------- Tienda ----------
+
+class Producto(models.Model):
+    nombre = models.CharField(max_length=100)
+    descripcion = models.TextField(blank=True)
+    precio = models.DecimalField(max_digits=10, decimal_places=2)
+    stock = models.PositiveIntegerField(default=0)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class PedidoProducto(models.Model):
+    class Estado(models.TextChoices):
+        SOLICITADO = "solicitado", "Solicitado"
+        ENTREGADO = "entregado", "Entregado"
+        CANCELADO = "cancelado", "Cancelado"
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="pedidos")
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name="pedidos")
+    cantidad = models.PositiveSmallIntegerField(default=1)
+    fecha_solicitud = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.SOLICITADO)
+
+    class Meta:
+        ordering = ["-fecha_solicitud"]
+
+    def __str__(self):
+        return f"{self.usuario} - {self.producto} x{self.cantidad}"
+
+
+# ---------- Servicios adicionales ----------
+
+class ServicioAdicional(models.Model):
+    ROL_PROFESIONAL_CHOICES = [
+        (Usuario.Rol.KINESIOLOGO, "Kinesiólogo"),
+        (Usuario.Rol.NUTRICIONISTA, "Nutricionista"),
+    ]
+
+    nombre = models.CharField(max_length=100, help_text="Ej: Kinesiólogo, Nutricionista")
+    descripcion = models.TextField(blank=True)
+    precio = models.DecimalField(max_digits=10, decimal_places=2)
+    activo = models.BooleanField(default=True)
+    rol_profesional = models.CharField(
+        max_length=20, choices=ROL_PROFESIONAL_CHOICES, blank=True,
+        help_text="Si este servicio lo atiende un profesional del equipo, elige cuál para que le aparezca en su panel.",
+    )
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class ContratacionServicio(models.Model):
+    class Estado(models.TextChoices):
+        SOLICITADO = "solicitado", "Solicitado"
+        CONFIRMADO = "confirmado", "Confirmado"
+        CANCELADO = "cancelado", "Cancelado"
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="servicios_contratados")
+    servicio = models.ForeignKey(ServicioAdicional, on_delete=models.PROTECT, related_name="contrataciones")
+    fecha_solicitud = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.SOLICITADO)
+
+    class Meta:
+        ordering = ["-fecha_solicitud"]
+
+    def __str__(self):
+        return f"{self.usuario} - {self.servicio}"
+
+
+# ---------- Kinesiología independiente (el kinesiólogo fija sus propias tarifas y cobra directo) ----------
+
+class SesionKinesiologia(models.Model):
+    """Una atención de kinesiología: lo que contó el paciente, lo observado, el dolor
+    antes y después, las técnicas aplicadas y las mediciones, para seguir su evolución."""
+
+    TECNICAS = [
+        "Ejercicio terapéutico", "Terapia manual", "Electroterapia (TENS)", "Ultrasonido",
+        "Crioterapia", "Termoterapia", "Vendaje neuromuscular", "Punción seca", "Masoterapia",
+    ]
+
+    cliente = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="sesiones_kine_recibidas")
+    kinesiologo = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="sesiones_kine_realizadas")
+    fecha = models.DateTimeField(default=timezone.now)
+    asistio = models.BooleanField(default=True, verbose_name="Asistió")
+    dolor_antes = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(10)], verbose_name="Dolor al llegar (0-10)",
+    )
+    dolor_despues = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(10)], verbose_name="Dolor al terminar (0-10)",
+    )
+    subjetivo = models.TextField(blank=True, verbose_name="Lo que cuenta el paciente")
+    objetivo = models.TextField(blank=True, verbose_name="Lo que observas")
+    plan = models.TextField(blank=True, verbose_name="Plan para la próxima sesión")
+    tecnicas = models.JSONField(default=list, blank=True)
+    mediciones = models.JSONField(
+        default=list, blank=True, help_text='Lista de {"nombre": "Flexión rodilla (°)", "valor": 125}.',
+    )
+    ejercicios_casa = models.TextField(blank=True, verbose_name="Ejercicios para la casa", help_text="Uno por línea.")
+    proxima_cita = models.DateField(null=True, blank=True)
+    descontada = models.BooleanField(default=False, help_text="Si se descontó del pack de sesiones del paciente.")
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        verbose_name = "Sesión de kinesiología"
+        verbose_name_plural = "Sesiones de kinesiología"
+
+    def __str__(self):
+        return f"Sesión de {self.cliente} con {self.kinesiologo} ({self.fecha:%d/%m/%Y})"
+
+    @property
+    def ejercicios_lista(self):
+        return [linea.strip() for linea in self.ejercicios_casa.splitlines() if linea.strip()]
+
+
+class EvaluacionNutricional(models.Model):
+    """Evaluación de la nutricionista (inicial o de control): anamnesis, encuesta
+    alimentaria, antropometría y requerimiento de energía. Las de control alimentan
+    el seguimiento entre controles."""
+
+    class Tipo(models.TextChoices):
+        INICIAL = "inicial", "Evaluación inicial"
+        CONTROL = "control", "Control"
+
+    class Objetivo(models.TextChoices):
+        BAJAR_GRASA = "bajar_grasa", "Bajar grasa"
+        GANAR_MUSCULO = "ganar_musculo", "Ganar masa muscular"
+        RENDIMIENTO = "rendimiento", "Rendimiento deportivo"
+        PATOLOGIA = "patologia", "Control de patología"
+        SALUDABLE = "saludable", "Alimentación saludable"
+
+    class Sexo(models.TextChoices):
+        FEMENINO = "F", "Mujer"
+        MASCULINO = "M", "Hombre"
+
+    TIEMPOS_COMIDA = ["Desayuno", "Colación", "Almuerzo", "Once", "Cena"]
+    GRUPOS_FRECUENCIA = [
+        ("verduras", "Verduras"), ("frutas", "Frutas"), ("lacteos", "Lácteos"),
+        ("proteinas", "Carnes, huevo y legumbres"), ("cereales", "Pan y cereales"),
+        ("azucaradas", "Bebidas azucaradas"), ("dulces", "Dulces y snacks"),
+    ]
+    FRECUENCIAS = ["Nunca", "1–2 por semana", "3–5 por semana", "Diario"]
+    PLIEGUES = [
+        ("triceps", "Tríceps"), ("subescapular", "Subescapular"), ("supraespinal", "Supraespinal"),
+        ("abdominal", "Abdominal"), ("muslo", "Muslo frontal"), ("pantorrilla", "Pantorrilla"),
+    ]
+    FACTORES_ACTIVIDAD = [
+        (Decimal("1.200"), "Sedentaria"), (Decimal("1.375"), "Ligera (1–3 días)"),
+        (Decimal("1.550"), "Moderada (3–5 días)"), (Decimal("1.725"), "Intensa (6–7 días)"),
+    ]
+    AJUSTES = [(-15, "Bajar grasa (−15%)"), (0, "Mantener"), (10, "Ganar masa (+10%)")]
+
+    socio = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="evaluaciones_nutricionales")
+    profesional = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="evaluaciones_nutricionales_hechas")
+    fecha = models.DateTimeField(default=timezone.now)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.INICIAL)
+
+    # Anamnesis
+    motivo = models.TextField(blank=True, verbose_name="Motivo de consulta")
+    objetivo = models.CharField(max_length=20, choices=Objetivo.choices, blank=True)
+    enfermedades = models.CharField(max_length=200, blank=True)
+    medicamentos = models.CharField(max_length=200, blank=True)
+    alergias = models.CharField(max_length=200, blank=True, verbose_name="Alergias o intolerancias")
+    actividad_fisica = models.CharField(max_length=200, blank=True, verbose_name="Actividad física")
+    sueno = models.CharField(max_length=100, blank=True, verbose_name="Sueño")
+    agua = models.CharField(max_length=100, blank=True, verbose_name="Agua al día")
+    alcohol_tabaco = models.CharField(max_length=100, blank=True, verbose_name="Alcohol y tabaco")
+
+    # Encuesta alimentaria
+    recordatorio_24h = models.JSONField(default=list, blank=True, help_text='[{"tiempo": "Desayuno", "hora": "07:30", "detalle": "..."}]')
+    frecuencia_consumo = models.JSONField(default=dict, blank=True, help_text='{"verduras": 3, ...} índice de FRECUENCIAS')
+
+    # Antropometría y bioimpedancia
+    peso_kg = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, verbose_name="Peso (kg)")
+    talla_cm = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, verbose_name="Talla (cm)")
+    cintura_cm = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, verbose_name="Cintura (cm)")
+    cadera_cm = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, verbose_name="Cadera (cm)")
+    pliegues = models.JSONField(default=dict, blank=True, help_text='{"triceps": 14.0, ...} en mm (protocolo ISAK).')
+    grasa_pct = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True, verbose_name="% grasa corporal")
+    masa_muscular_kg = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, verbose_name="Masa muscular (kg)")
+    agua_pct = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True, verbose_name="Agua corporal (%)")
+    grasa_visceral = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Grasa visceral (nivel)")
+    edad_metabolica = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Edad metabólica")
+
+    # Requerimiento
+    sexo = models.CharField(max_length=1, choices=Sexo.choices, blank=True)
+    edad = models.PositiveSmallIntegerField(null=True, blank=True)
+    factor_actividad = models.DecimalField(max_digits=4, decimal_places=3, default=Decimal("1.550"))
+    ajuste_calorico = models.SmallIntegerField(default=0, help_text="Porcentaje sobre el gasto total: −15, 0 o +10.")
+    kcal_meta = models.PositiveIntegerField(null=True, blank=True)
+    proteinas_g = models.PositiveIntegerField(null=True, blank=True)
+    carbohidratos_g = models.PositiveIntegerField(null=True, blank=True)
+    grasas_g = models.PositiveIntegerField(null=True, blank=True)
+
+    diagnostico = models.TextField(blank=True, verbose_name="Diagnóstico nutricional")
+    adherencia = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(100)], verbose_name="Cumplimiento de la pauta (%)",
+    )
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        verbose_name = "Evaluación nutricional"
+        verbose_name_plural = "Evaluaciones nutricionales"
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} de {self.socio} ({self.fecha:%d/%m/%Y})"
+
+    @property
+    def imc(self):
+        if self.peso_kg and self.talla_cm:
+            return round(float(self.peso_kg) / (float(self.talla_cm) / 100) ** 2, 1)
+        return None
+
+    @property
+    def imc_clasificacion(self):
+        imc = self.imc
+        if imc is None:
+            return ""
+        if imc < 18.5:
+            return "Bajo peso"
+        if imc < 25:
+            return "Normal"
+        if imc < 30:
+            return "Sobrepeso"
+        return "Obesidad"
+
+    @property
+    def icc(self):
+        if self.cintura_cm and self.cadera_cm:
+            return round(float(self.cintura_cm) / float(self.cadera_cm), 2)
+        return None
+
+    @property
+    def suma_pliegues(self):
+        valores = [float(v) for v in self.pliegues.values() if v not in (None, "")]
+        return round(sum(valores), 1) if valores else None
+
+    def calcular_requerimiento(self):
+        """Mifflin-St Jeor × factor de actividad ± ajuste; proteína 1,8 g/kg, grasa 25% y el resto carbohidratos."""
+        if not (self.peso_kg and self.talla_cm and self.edad and self.sexo):
+            return
+        peso, talla = float(self.peso_kg), float(self.talla_cm)
+        tmb = 10 * peso + 6.25 * talla - 5 * self.edad + (5 if self.sexo == self.Sexo.MASCULINO else -161)
+        kcal = tmb * float(self.factor_actividad) * (1 + self.ajuste_calorico / 100)
+        self.kcal_meta = round(kcal)
+        self.proteinas_g = round(1.8 * peso)
+        self.grasas_g = round(kcal * 0.25 / 9)
+        self.carbohidratos_g = max(0, round((kcal - self.proteinas_g * 4 - kcal * 0.25) / 4))
+
+
+class PlanNutricional(models.Model):
+    """Pauta de alimentación por porciones de intercambio que la nutricionista arma y
+    entrega al socio. El último plan enviado es el vigente."""
+
+    TIEMPOS = ["Desayuno", "Colación", "Almuerzo", "Once", "Cena"]
+    # Valores referenciales por porción: kcal y proteínas (g). La nutricionista ajusta las porciones, no estos valores.
+    GRUPOS = [
+        ("cereales", "Cereales, papa y legumbres", 140, 3),
+        ("verduras", "Verduras", 30, 2),
+        ("frutas", "Frutas", 65, 1),
+        ("lacteos", "Lácteos descremados", 70, 7),
+        ("carnes", "Carnes magras y huevo", 65, 11),
+        ("aceites", "Aceites", 45, 0),
+        ("grasas", "Palta y frutos secos", 175, 5),
+    ]
+
+    socio = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="planes_nutricionales")
+    profesional = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="planes_nutricionales_creados")
+    fecha = models.DateTimeField(auto_now_add=True)
+    kcal_meta = models.PositiveIntegerField(verbose_name="Meta de calorías del día")
+    proteinas_meta = models.PositiveIntegerField(null=True, blank=True, verbose_name="Meta de proteínas (g)")
+    porciones = models.JSONField(default=dict, blank=True, help_text='{"cereales": [2, 0, 2, 1, 0], ...} por tiempo de comida.')
+    menu = models.JSONField(default=dict, blank=True, help_text='{"Desayuno": "Pan integral con huevo", ...}')
+    recomendaciones = models.TextField(blank=True, help_text="Una por línea.")
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        verbose_name = "Plan nutricional"
+        verbose_name_plural = "Planes nutricionales"
+
+    def __str__(self):
+        return f"Plan de {self.socio} ({self.kcal_meta} kcal, {self.fecha:%d/%m/%Y})"
+
+    @property
+    def recomendaciones_lista(self):
+        return [linea.strip() for linea in self.recomendaciones.splitlines() if linea.strip()]
+
+    def filas(self):
+        """Tabla de porciones por grupo y tiempo de comida, con totales de energía y proteína."""
+        filas = []
+        for clave, nombre, kcal, prot in self.GRUPOS:
+            valores = list(self.porciones.get(clave, []))[: len(self.TIEMPOS)]
+            valores += [0] * (len(self.TIEMPOS) - len(valores))
+            filas.append({"clave": clave, "nombre": nombre, "kcal": kcal, "prot": prot, "valores": valores, "total": sum(valores)})
+        return filas
+
+    def totales(self):
+        filas = self.filas()
+        return {
+            "kcal": sum(f["total"] * f["kcal"] for f in filas),
+            "proteinas": sum(f["total"] * f["prot"] for f in filas),
+        }
+
+    def por_comida(self):
+        """Para el socio: qué lleva cada comida, en porciones y con el ejemplo de menú."""
+        filas = self.filas()
+        comidas = []
+        for i, tiempo in enumerate(self.TIEMPOS):
+            porciones = [f"{f['valores'][i]} {f['nombre'].lower()}" for f in filas if f["valores"][i]]
+            ejemplo = self.menu.get(tiempo, "")
+            if porciones or ejemplo:
+                comidas.append({"tiempo": tiempo, "porciones": porciones, "ejemplo": ejemplo})
+        return comidas
+
+
+class PerfilKinesiologo(models.Model):
+    """Tarifas y datos de cobro propios de un kinesiólogo. El dinero de estos servicios
+    no pasa por la caja del gimnasio: el profesional administra sus propios precios y
+    aprueba sus propios pagos."""
+
+    profesional = models.OneToOneField(
+        Usuario, on_delete=models.CASCADE, related_name="perfil_kinesiologo",
+        limit_choices_to={"rol": Usuario.Rol.KINESIOLOGO},
+    )
+    tarifa_sesion_individual = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)],
+    )
+    tarifa_pack_5 = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, verbose_name="Tarifa pack de 5 sesiones",
+        validators=[MinValueValidator(0)],
+    )
+    tarifa_pack_10 = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True, verbose_name="Tarifa pack de 10 sesiones",
+        validators=[MinValueValidator(0)],
+    )
+    banco = models.CharField(max_length=100, blank=True)
+    tipo_cuenta = models.CharField(max_length=50, blank=True)
+    numero_cuenta = models.CharField(max_length=50, blank=True)
+    titular_nombre = models.CharField(max_length=100, blank=True)
+    rut_titular = models.CharField(max_length=12, blank=True)
+    alias_o_link_pago = models.CharField(
+        max_length=255, blank=True,
+        help_text="Alias de transferencia o link de cobro externo (Mercado Pago personal, Webpay, etc.), opcional.",
+    )
+
+    class Meta:
+        verbose_name = "Perfil de kinesiólogo"
+        verbose_name_plural = "Perfiles de kinesiólogos"
+
+    def __str__(self):
+        return f"Tarifas de {self.profesional}"
+
+    @classmethod
+    def get_o_crear(cls, profesional):
+        obj, _ = cls.objects.get_or_create(profesional=profesional)
+        return obj
+
+
+class PagoServicioKine(models.Model):
+    """Un cobro directo de un kinesiólogo a un cliente, fuera de la caja del gimnasio."""
+
+    class TipoServicio(models.TextChoices):
+        INDIVIDUAL = "individual", "Sesión individual"
+        PACK_5 = "pack_5", "Pack 5 sesiones"
+        PACK_10 = "pack_10", "Pack 10 sesiones"
+
+    class MetodoPago(models.TextChoices):
+        TRANSFERENCIA = "transferencia", "Transferencia"
+        EFECTIVO_DIRECTO = "efectivo_directo", "Efectivo directo"
+        TARJETA_DIRECTA = "tarjeta_directa", "Tarjeta directa"
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente_aprobacion", "Pendiente de aprobación"
+        APROBADO = "aprobado", "Aprobado"
+        RECHAZADO = "rechazado", "Rechazado"
+
+    cliente = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="pagos_kinesiologia")
+    kinesiologo = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="pagos_recibidos_kinesiologia")
+    servicio_tipo = models.CharField(max_length=12, choices=TipoServicio.choices)
+    sesiones_otorgadas = models.PositiveSmallIntegerField(default=1)
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    metodo_pago = models.CharField(max_length=20, choices=MetodoPago.choices, default=MetodoPago.TRANSFERENCIA)
+    comprobante_pago = models.FileField(upload_to="comprobantes_kine/", blank=True, null=True)
+    estado = models.CharField(max_length=22, choices=Estado.choices, default=Estado.PENDIENTE)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha_creacion"]
+        verbose_name = "Pago de servicio de kinesiología"
+        verbose_name_plural = "Pagos de servicios de kinesiología"
+
+    def __str__(self):
+        return f"{self.cliente} → {self.kinesiologo} ({self.get_servicio_tipo_display()})"
+
+
+class SaldoSesionesKinesiologia(models.Model):
+    """Cuántas sesiones de kinesiología le quedan disponibles a un cliente con un
+    kinesiólogo en particular, acumuladas al aprobarse sus pagos."""
+
+    cliente = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="saldos_kinesiologia")
+    kinesiologo = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="saldos_pacientes")
+    sesiones_disponibles = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("cliente", "kinesiologo")
+        verbose_name = "Saldo de sesiones de kinesiología"
+        verbose_name_plural = "Saldos de sesiones de kinesiología"
+
+    def __str__(self):
+        return f"{self.cliente} — {self.sesiones_disponibles} sesión(es) con {self.kinesiologo}"
+
+
+# ---------- Consejos ----------
+
+class Consejo(models.Model):
+    class Tipo(models.TextChoices):
+        MOTIVACION = "motivacion", "Motivación"
+        SABIAS_QUE = "sabias_que", "¿Sabías qué?"
+
+    class Categoria(models.TextChoices):
+        DIETA = "dieta", "Dieta"
+        EJERCICIO = "ejercicio", "Ejercicio"
+        GENERAL = "general", "General"
+
+    tipo = models.CharField(max_length=12, choices=Tipo.choices)
+    categoria = models.CharField(max_length=10, choices=Categoria.choices, default=Categoria.GENERAL)
+    texto = models.CharField(max_length=300)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["tipo", "categoria"]
+
+    def __str__(self):
+        return self.texto[:60]
+
+
+# ---------- Contenido del sitio (landing pública) ----------
+
+class FotoGaleria(models.Model):
+    titulo = models.CharField(max_length=100, blank=True)
+    imagen = models.ImageField(upload_to="galeria/")
+    orden = models.PositiveSmallIntegerField(default=0)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "Foto de galería"
+        verbose_name_plural = "Galería"
+
+    def __str__(self):
+        return self.titulo or f"Foto {self.pk}"
+
+
+class MiembroEquipo(models.Model):
+    class Cargo(models.TextChoices):
+        PERSONAL_TRAINER = "personal_trainer", "Personal Trainer"
+        KINESIOLOGO = "kinesiologo", "Kinesiólogo"
+        NUTRICIONISTA = "nutricionista", "Nutricionista"
+
+    nombre = models.CharField(max_length=100)
+    cargo = models.CharField(
+        max_length=100, blank=True, choices=Cargo.choices,
+        help_text="Rol dentro del gimnasio.",
+    )
+    foto = models.ImageField(upload_to="equipo/", blank=True, null=True)
+    bio = models.CharField(
+        max_length=280, blank=True,
+        help_text="Frase corta sobre esta persona (especialidad, certificaciones, etc.).",
+    )
+    instagram_url = models.URLField(blank=True, default="")
+    usuario = models.OneToOneField(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True, related_name="miembro_equipo",
+        help_text="Cuenta para iniciar sesión, creada automáticamente si el cargo es Kinesiólogo o Nutricionista.",
+    )
+    orden = models.PositiveSmallIntegerField(default=0)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "Miembro del equipo"
+        verbose_name_plural = "Equipo"
+
+    def __str__(self):
+        return f"{self.nombre} — {self.get_cargo_display()}" if self.cargo else self.nombre
+
+
+class ConfiguracionSitio(models.Model):
+    nombre_gimnasio = models.CharField(
+        max_length=100, blank=True, default="",
+        help_text="Nombre del gimnasio que se muestra en la página principal y el pie de página.",
+    )
+    logo = models.ImageField(
+        upload_to="sitio/", blank=True, null=True,
+        help_text="Logo del gimnasio. Se muestra en la barra de navegación, el pie de página y la pantalla de inicio de sesión.",
+    )
+    hero_titulo = models.CharField(
+        max_length=200, blank=True, default="",
+        help_text="Título grande de la portada (hero). Si lo dejas vacío se usa un texto por defecto.",
+    )
+    hero_subtitulo = models.CharField(
+        max_length=300, blank=True, default="",
+        help_text="Frase bajo el título de la portada.",
+    )
+    quienes_somos = models.TextField(
+        blank=True, default="",
+        help_text="Texto que se muestra en la sección 'Quiénes somos' de la página principal.",
+    )
+    horario_semana = models.CharField(
+        max_length=100, blank=True, default="",
+        help_text="Horario de lunes a viernes. Ej: Lun a Vie 06:00 - 23:00",
+    )
+    horario_finde = models.CharField(
+        max_length=100, blank=True, default="",
+        help_text="Horario de fin de semana. Ej: Sáb y Dom 08:00 - 20:00",
+    )
+    instagram_url = models.URLField(blank=True, default="", help_text="Link a tu perfil de Instagram.")
+    whatsapp = models.CharField(
+        max_length=20, blank=True, default="",
+        help_text="Número de WhatsApp con código de país, solo dígitos. Ej: 56912345678",
+    )
+    direccion = models.CharField(
+        max_length=255, blank=True, default="",
+        help_text="Dirección del gimnasio. Se usa para mostrar el mapa en la página principal.",
+    )
+    telefono_contacto = models.CharField(max_length=20, blank=True)
+    email_contacto = models.EmailField(blank=True)
+
+    banco = models.CharField(max_length=100, blank=True)
+    tipo_cuenta = models.CharField(max_length=50, blank=True)
+    numero_cuenta = models.CharField(max_length=50, blank=True)
+    titular_cuenta = models.CharField(max_length=100, blank=True)
+    rut_titular = models.CharField(max_length=12, blank=True)
+    email_transferencia = models.EmailField(blank=True)
+
+    mercadopago_public_key = models.CharField(
+        max_length=200, blank=True,
+        help_text="Public Key de tu cuenta de Mercado Pago (se usa en el navegador del socio).",
+    )
+    mercadopago_access_token = models.CharField(
+        max_length=200, blank=True,
+        help_text="Access Token (producción o prueba) de tu cuenta de Mercado Pago. "
+                   "Ambos los encuentras en tu panel de Mercado Pago → Tus integraciones → Credenciales.",
+    )
+
+    class Meta:
+        verbose_name = "Configuración del sitio"
+        verbose_name_plural = "Configuración del sitio"
+
+    def __str__(self):
+        return "Configuración del sitio"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        pass
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class EvaluacionFisica(models.Model):
+    """Control físico periódico (peso, % grasa, masa muscular) registrado por un profesional."""
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="evaluaciones_fisicas")
+    profesional = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True, related_name="evaluaciones_realizadas",
+    )
+    fecha = models.DateField(default=date.today)
+    peso_kg = models.DecimalField(max_digits=5, decimal_places=1)
+    grasa_porcentaje = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    masa_muscular_kg = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    notas = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-fecha", "-id"]
+        verbose_name = "Evaluación física"
+        verbose_name_plural = "Evaluaciones físicas"
+
+    def __str__(self):
+        return f"{self.usuario} - {self.fecha} ({self.peso_kg} kg)"
+
+
+# ---------- Panel de profesionales (kinesiólogo, nutricionista) ----------
+
+class NotaProfesional(models.Model):
+    """Una consulta de un profesional (kinesiólogo o nutricionista) con un socio:
+    el motivo, qué se hizo, las recomendaciones que se le dejan y la próxima cita."""
+
+    class Tipo(models.TextChoices):
+        EVALUACION_INICIAL = "evaluacion_inicial", "Evaluación inicial"
+        CONTROL = "control", "Control"
+        TRATAMIENTO = "tratamiento", "Sesión de tratamiento"
+        ALTA = "alta", "Alta"
+
+    TECNICAS = [
+        "Ejercicio terapéutico", "Terapia manual", "Electroterapia (TENS)", "Ultrasonido", "Crioterapia",
+        "Termoterapia", "Vendaje neuromuscular", "Masoterapia", "Evaluación antropométrica", "Educación alimentaria",
+    ]
+
+    profesional = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="notas_escritas")
+    socio = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="notas_recibidas")
+    tipo = models.CharField(max_length=20, choices=Tipo.choices, default=Tipo.CONTROL)
+    texto = models.TextField(verbose_name="Motivo / lo que cuenta el paciente", help_text="Por qué viene y cómo ha estado.")
+    tecnicas = models.JSONField(default=list, blank=True)
+    que_se_hizo = models.TextField(blank=True, verbose_name="Detalle de la atención")
+    recomendaciones = models.TextField(blank=True, help_text="Una por línea.")
+    recomendaciones_visibles = models.BooleanField(
+        default=True, verbose_name="El paciente ve las recomendaciones en su cuenta",
+    )
+    proxima_cita = models.DateField(null=True, blank=True, help_text="Fecha de la próxima cita (opcional).")
+    proxima_cita_hora = models.TimeField(null=True, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def recomendaciones_lista(self):
+        return [linea.strip() for linea in self.recomendaciones.splitlines() if linea.strip()]
+
+    class Meta:
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"Consulta de {self.profesional} a {self.socio} ({self.fecha:%d/%m/%Y})"

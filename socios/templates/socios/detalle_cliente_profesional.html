@@ -1,0 +1,799 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}{{ socio.nombre }} {{ socio.apellido }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .ficha { display: flex; flex-direction: column; gap: 1.1rem; }
+    .ficha-head { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    .ficha-avatar { width: 60px; height: 60px; border-radius: 50%; background: rgba(255,94,0,.18); color: #ff8a3d; font-family: var(--font-display); font-weight: 600; font-size: 1.4rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ficha-name { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.9rem; letter-spacing: .02em; text-transform: uppercase; line-height: 1.1; }
+    .ficha-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: .2rem; font-size: .9rem; color: var(--muted); }
+    .tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--border); }
+    .tabs a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 1rem; color: var(--muted); font-weight: 600; font-size: .9rem; text-decoration: none; }
+    .tabs a:hover { color: #fff; }
+    .tabs a.on { color: #fff; box-shadow: inset 0 -2px 0 var(--primary); }
+    .tabs .count { padding: 0 .45rem; border-radius: 999px; background: var(--surface-2); font-size: .75rem; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: .85rem; }
+    .panel-title { margin: 0; display: flex; align-items: center; gap: .6rem; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .paso { width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-family: "Inter", sans-serif; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .paso.gris { background: var(--border-strong); color: var(--text-2); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.15rem; }
+    .kpi-label { font-size: .85rem; color: var(--muted); }
+    .kpi-value { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; line-height: 1.2; }
+    .two { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+    .two > .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+    .two > .side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+    .lbl { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--primary-dark); margin-bottom: .2rem; }
+    .lbl.gris { color: var(--muted); }
+    .chip { display: inline-flex; align-items: center; padding: .2rem .7rem; border-radius: 999px; background: var(--surface-2); font-size: .8rem; color: var(--text-2); }
+    .rec { display: flex; gap: .6rem; align-items: flex-start; padding: .6rem .8rem; border-radius: 12px; background: var(--surface-2); }
+    .rec svg { flex-shrink: 0; margin-top: .25rem; }
+    .pill-tipo { padding: .1rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+    .t-evaluacion_inicial { background: rgba(96,165,250,.14); color: #93c5fd; }
+    .t-control { background: rgba(74,222,128,.14); color: var(--success); }
+    .t-tratamiento { background: var(--primary-soft); color: #ff8a3d; }
+    .t-alta { background: rgba(196,181,253,.14); color: #c4b5fd; }
+
+    .opciones { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .opciones label { margin: 0; }
+    .opciones input { position: absolute; opacity: 0; pointer-events: none; }
+    .opciones span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .9rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; font-size: .85rem; color: var(--text-2); cursor: pointer; }
+    .opciones input:checked + span { background: var(--primary-soft); border-color: var(--primary); color: #ff8a3d; }
+    .opciones input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .sugerida { min-height: 34px; padding: 0 .75rem; border-radius: 999px; border: 1px dashed var(--border-strong); background: transparent; color: var(--text-2); font-size: .78rem; }
+    .sugerida:hover { color: #fff; border-color: #52525b; }
+    .sugerida:disabled { opacity: .45; }
+
+    .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+    .slot { min-height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-weight: 600; font-size: .82rem; }
+    .slot.dia { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; text-transform: capitalize; }
+    .slot.dia strong { font-family: var(--font-display); font-size: 1.1rem; }
+    .slot.on { background: var(--primary-soft); border-color: var(--primary); color: #ff8a3d; }
+    .slot:disabled { background: transparent; color: #52525b; border-color: #1f1f24; text-decoration: line-through; cursor: not-allowed; }
+    .cita-resumen { padding: .65rem .8rem; border-radius: 12px; background: var(--primary-soft); border: 1px solid #3a2a1e; font-size: .9rem; }
+
+    .hist-item { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: .9rem; }
+    .hist-fecha { text-align: center; padding-top: .3rem; }
+    .hist-fecha strong { display: block; font-family: var(--font-display); font-size: 1.6rem; line-height: 1; }
+    .hist-fecha span { font-size: .75rem; text-transform: uppercase; color: var(--muted); }
+    .hist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .75rem; }
+    .caja { padding: .8rem; border-radius: 12px; background: var(--surface-2); }
+    .caja-rec { background: rgba(255,94,0,.06); border: 1px solid #3a2a1e; }
+    .filtro { min-height: 38px; padding: 0 .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-weight: 600; font-size: .82rem; }
+    .filtro.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+
+    .pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem; }
+    .paso-btn { display: flex; align-items: center; gap: .6rem; min-height: 50px; padding: .4rem .8rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-weight: 600; font-size: .88rem; text-align: left; }
+    .paso-btn.on { border-color: var(--primary); background: rgba(255,94,0,.08); color: #fff; }
+    .paso-btn.on .paso, .paso-btn.hecho .paso { background: var(--primary); color: var(--on-primary); }
+    .opciones.vertical label span { width: 100%; }
+    .frec input[type=radio] { width: 20px; height: 20px; accent-color: var(--primary); }
+    .tono-bien { color: var(--success); } .tono-mal { color: var(--danger); } .tono-neutro { color: var(--muted); }
+    .chart { display: flex; align-items: flex-end; gap: .9rem; height: 180px; border-bottom: 1px solid var(--border); }
+    .chart-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .3rem; height: 100%; }
+    .bar-med { width: 100%; max-width: 48px; border-radius: 6px 6px 1px 1px; background: var(--border-strong); }
+    .bar-med.ultima { background: var(--primary); }
+    .chart-labels { display: flex; gap: .9rem; margin-top: .4rem; }
+    .chart-labels span { flex: 1; min-width: 0; text-align: center; font-size: .75rem; color: var(--muted); }
+    .porciones-tabla input { width: 64px; text-align: center; margin: 0 auto; padding: .35rem; }
+    .meter { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: .35rem; }
+    .meter span { display: block; height: 100%; border-radius: 999px; background: var(--success); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ficha">
+    <div class="small text-muted"><a href="{% url panel_url_name %}" class="text-decoration-none">Mi panel</a> / {{ socio.nombre }} {{ socio.apellido }}</div>
+
+    <header class="ficha-head">
+        <span class="ficha-avatar">{{ socio|initials }}</span>
+        <div style="flex: 1 1 320px; min-width: 0;">
+            <h1 class="ficha-name">{{ socio.nombre }} {{ socio.apellido }}</h1>
+            <div class="ficha-meta">
+                <span>RUT {{ socio.rut }}</span>
+                {% if socio.telefono %}<span>{{ socio.telefono }}</span>{% endif %}
+                {% if socio.email %}<span>{{ socio.email }}</span>{% endif %}
+                {% if contratacion %}<span class="badge bg-{{ contratacion.estado|estado_color }}">{{ contratacion.servicio.nombre }} · {{ contratacion.get_estado_display|lower }}</span>{% endif %}
+            </div>
+        </div>
+        {% if socio.telefono %}
+            <a href="https://wa.me/{{ socio.telefono|whatsapp_numero }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-icon-text" aria-label="Escribir a {{ socio.nombre }} por WhatsApp" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+        {% endif %}
+    </header>
+
+    <nav class="tabs" aria-label="Secciones de la ficha">
+        {% for clave, nombre in pestanas %}
+            <a href="?tab={{ clave }}" class="{% if tab == clave %}on{% endif %}" {% if tab == clave %}aria-current="page"{% endif %}>
+                {{ nombre }}{% if clave == 'historial' and notas %} <span class="count">{{ notas|length }}</span>{% endif %}
+            </a>
+            {% if clave == 'resumen' and es_kine and user.rol == 'kinesiologo' %}
+                <a href="{% url 'registrar_sesion_kine' socio.pk %}">Registrar sesión</a>
+                <a href="{% url 'evolucion_kine' socio.pk %}">Evolución</a>
+            {% endif %}
+        {% endfor %}
+    </nav>
+
+    {# ---------------- Resumen ---------------- #}
+    {% if tab == 'resumen' %}
+        {% if ultima or ultima_eval or saldo_kine or plan_vigente %}
+            <section class="kpis" aria-label="Datos clave">
+                <div class="kpi">
+                    <div class="kpi-label">Última atención</div>
+                    <div class="kpi-value">{% if ultima %}{{ ultima.fecha|date:"j M" }}{% elif ultima_eval %}{{ ultima_eval.fecha|date:"j M" }}{% else %}—{% endif %}</div>
+                    <div class="small text-muted">{% if ultima %}{{ ultima.get_tipo_display }} · {{ notas|length }} consulta{{ notas|length|pluralize }}{% elif ultima_eval %}{{ ultima_eval.get_tipo_display }}{% else %}sin registros{% endif %}</div>
+                </div>
+                <div class="kpi">
+                    <div class="kpi-label">Próxima cita</div>
+                    <div class="kpi-value" style="color: #ff8a3d;">{% if proxima %}{{ proxima.proxima_cita|date:"j M" }}{% else %}—{% endif %}</div>
+                    <div class="small text-muted">{% if proxima %}{{ proxima.proxima_cita|date:"l" }}{% if proxima.proxima_cita_hora %} · {{ proxima.proxima_cita_hora|time:"H:i" }}{% endif %}{% else %}sin agendar{% endif %}</div>
+                </div>
+                {% if es_kine %}
+                    <div class="kpi">
+                        <div class="kpi-label">Sesiones en su pack</div>
+                        <div class="kpi-value">{% if saldo_kine %}{{ saldo_kine.sesiones_disponibles }}{% else %}—{% endif %}</div>
+                        <div class="small text-muted">{% if saldo_kine %}disponibles contigo{% else %}sin pack{% endif %}</div>
+                    </div>
+                {% else %}
+                    <div class="kpi">
+                        <div class="kpi-label">Plan nutricional</div>
+                        <div class="kpi-value">{% if plan_vigente %}{{ plan_vigente.kcal_meta }}{% else %}—{% endif %}</div>
+                        <div class="small text-muted">{% if plan_vigente %}kcal · desde el {{ plan_vigente.fecha|date:"j M" }}{% else %}<a href="?tab=plan" class="text-decoration-none">armar plan</a>{% endif %}</div>
+                    </div>
+                    {% if ultima_eval %}
+                        <div class="kpi">
+                            <div class="kpi-label">Última evaluación</div>
+                            <div class="kpi-value">{% if ultima_eval.peso_kg %}{{ ultima_eval.peso_kg }} kg{% else %}—{% endif %}</div>
+                            <div class="small text-muted">{% if ultima_eval.imc %}IMC {{ ultima_eval.imc }} · {{ ultima_eval.imc_clasificacion|lower }}{% endif %}{% if ultima_eval.grasa_pct %} · {{ ultima_eval.grasa_pct }}% grasa{% endif %}</div>
+                        </div>
+                    {% endif %}
+                {% endif %}
+            </section>
+        {% endif %}
+
+        {% if ultima %}
+            <div class="two">
+                <section class="panel main">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                        <h2 class="panel-title">Última consulta · {{ ultima.fecha|date:"l j \d\e F" }}</h2>
+                        <a href="?tab=historial" class="small fw-semibold text-decoration-none">Ver historial →</a>
+                    </div>
+                    <div><div class="lbl">Motivo</div><div>{{ ultima.texto|linebreaksbr }}</div></div>
+                    {% if ultima.tecnicas or ultima.que_se_hizo %}
+                        <div>
+                            <div class="lbl">Qué se hizo</div>
+                            {% if ultima.tecnicas %}<div class="d-flex flex-wrap gap-1 mb-2">{% for t in ultima.tecnicas %}<span class="chip">{{ t }}</span>{% endfor %}</div>{% endif %}
+                            {% if ultima.que_se_hizo %}<div>{{ ultima.que_se_hizo|linebreaksbr }}</div>{% endif %}
+                        </div>
+                    {% endif %}
+                </section>
+                {% if ultima.recomendaciones_lista %}
+                    <section class="panel side">
+                        <h2 class="panel-title">Recomendaciones vigentes</h2>
+                        {% for r in ultima.recomendaciones_lista %}
+                            <div class="rec"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 10.5L8.5 14L15 6.5" stroke="#ff5e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>{{ r }}</span></div>
+                        {% endfor %}
+                        <div class="small text-muted">{% if ultima.recomendaciones_visibles %}{{ socio.nombre }} las ve en su cuenta.{% else %}Solo las ves tú.{% endif %}</div>
+                    </section>
+                {% endif %}
+            </div>
+        {% elif not ultima_eval %}
+            <section class="panel text-center align-items-center py-5">
+                <i class="bi bi-person-plus" style="font-size: 2rem; color: var(--border-strong);" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-semibold">{{ socio.nombre }} todavía no tiene atenciones contigo.</div>
+                    <div class="small text-muted">{% if es_nutri %}Empieza con la evaluación inicial; con ella se calcula su requerimiento para armar el plan.{% else %}Empieza registrando la primera consulta o sesión.{% endif %}</div>
+                </div>
+                {% if es_nutri %}
+                    <a href="?tab=evaluacion" class="btn btn-primary">Hacer evaluación inicial</a>
+                {% else %}
+                    <a href="?tab=consulta" class="btn btn-primary">Registrar primera consulta</a>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        {% if evaluaciones and not es_nutri %}
+            <section class="panel">
+                <h2 class="panel-title">Evaluación física</h2>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0" style="min-width: 480px;">
+                        <thead><tr><th>Fecha</th><th>Peso</th><th>% grasa</th><th>Masa muscular</th></tr></thead>
+                        <tbody>
+                            {% for e in evaluaciones|slice:":6" %}
+                                <tr>
+                                    <td class="fw-semibold">{{ e.fecha|date:"j M Y" }}</td>
+                                    <td>{{ e.peso_kg }} kg</td>
+                                    <td>{% if e.grasa_porcentaje %}{{ e.grasa_porcentaje }}%{% else %}—{% endif %}</td>
+                                    <td>{% if e.masa_muscular_kg %}{{ e.masa_muscular_kg }} kg{% else %}—{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endif %}
+    {% endif %}
+
+    {# ---------------- Registrar consulta ---------------- #}
+    {% if tab == 'consulta' %}
+        <form method="post" action="?tab=consulta" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="tipo_form" value="consulta">
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="two">
+                <div class="main">
+                    <section class="panel">
+                        <h2 class="panel-title"><span class="paso">1</span>Motivo de la consulta</h2>
+                        <div class="opciones" role="radiogroup" aria-label="Tipo de consulta">
+                            {% for opcion in form.tipo %}<label>{{ opcion.tag }}<span>{{ opcion.choice_label }}</span></label>{% endfor %}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ form.texto.id_for_label }}">Lo que cuenta el paciente</label>
+                            {{ form.texto }}
+                            {% for e in form.texto.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+                        </div>
+                    </section>
+
+                    <section class="panel">
+                        <h2 class="panel-title"><span class="paso">2</span>Qué se hizo</h2>
+                        <div class="opciones" role="group" aria-label="Qué se hizo">
+                            {% for opcion in form.tecnicas %}<label>{{ opcion.tag }}<span>{{ opcion.choice_label }}</span></label>{% endfor %}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ form.que_se_hizo.id_for_label }}">Detalle de la atención</label>
+                            {{ form.que_se_hizo }}
+                        </div>
+                    </section>
+
+                    <section class="panel">
+                        <h2 class="panel-title"><span class="paso">3</span>Recomendaciones para el paciente</h2>
+                        <div>
+                            <label class="visually-hidden" for="{{ form.recomendaciones.id_for_label }}">Recomendaciones</label>
+                            {{ form.recomendaciones }}
+                            <div class="form-text">Una por línea.</div>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="small text-muted">Frecuentes:</span>
+                            {% for s in recs_sugeridas %}
+                                <button type="button" class="sugerida" data-rec="{{ s }}">+ {{ s }}</button>
+                            {% endfor %}
+                        </div>
+                        <div class="form-check form-switch m-0">
+                            {{ form.recomendaciones_visibles }}
+                            <label class="form-check-label" for="{{ form.recomendaciones_visibles.id_for_label }}">{{ socio.nombre }} ve las recomendaciones en su cuenta</label>
+                        </div>
+                    </section>
+
+                    <details class="panel" {% if eval_form.errors %}open{% endif %}>
+                        <summary class="panel-title" style="cursor: pointer; list-style: none;"><span class="paso gris">4</span>Evaluación física <span class="small text-muted fw-normal" style="font-family: Inter, sans-serif; letter-spacing: 0; text-transform: none;">· opcional, toca para abrir</span></summary>
+                        <div class="row g-2 mt-1">
+                            {% for campo in eval_form %}
+                                <div class="col-md-4">
+                                    <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                                    {{ campo }}
+                                    {% for e in campo.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </details>
+                </div>
+
+                <aside class="side">
+                    <section class="panel">
+                        <h2 class="panel-title">Agendar próxima cita</h2>
+                        <div class="slots" role="group" aria-label="Día">
+                            {% for d in dias_sugeridos %}
+                                <button type="button" class="slot dia" data-fecha="{{ d|date:'Y-m-d' }}">{{ d|date:"D" }}<strong>{{ d|date:"j" }}</strong></button>
+                            {% endfor %}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ form.proxima_cita.id_for_label }}">Día</label>
+                            {{ form.proxima_cita }}
+                            {% for e in form.proxima_cita.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+                        </div>
+                        <div class="slots" role="group" aria-label="Horario">
+                            {% for h in horarios %}<button type="button" class="slot hora" data-hora="{{ h }}">{{ h }}</button>{% endfor %}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ form.proxima_cita_hora.id_for_label }}">Hora</label>
+                            {{ form.proxima_cita_hora }}
+                        </div>
+                        <div class="cita-resumen" id="citaResumen" aria-live="polite">Sin próxima cita</div>
+                        <div class="small text-muted">Los horarios tachados ya están ocupados en tu agenda ese día.</div>
+                        <button type="submit" class="btn btn-primary w-100">Guardar consulta</button>
+                        <a href="?tab=resumen" class="btn btn-outline-secondary w-100">Cancelar</a>
+                    </section>
+                </aside>
+            </div>
+        </form>
+    {% endif %}
+
+    {# ---------------- Historial ---------------- #}
+    {% if tab == 'historial' %}
+        {% if notas %}
+            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo">
+                <button type="button" class="filtro on" data-filtro="">Todas</button>
+                <button type="button" class="filtro" data-filtro="evaluacion_inicial">Evaluación inicial</button>
+                <button type="button" class="filtro" data-filtro="control">Control</button>
+                <button type="button" class="filtro" data-filtro="tratamiento">Sesión de tratamiento</button>
+                <button type="button" class="filtro" data-filtro="alta">Alta</button>
+            </div>
+            <ol class="list-unstyled d-flex flex-column gap-3 m-0">
+                {% for n in notas %}
+                    <li class="hist-item" data-tipo="{{ n.tipo }}">
+                        <div class="hist-fecha"><strong>{{ n.fecha|date:"j" }}</strong><span>{{ n.fecha|date:"M" }}</span></div>
+                        <article class="panel">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <strong>{{ n.fecha|date:"l j \d\e F Y" }}</strong>
+                                    <span class="pill-tipo t-{{ n.tipo }}">{{ n.get_tipo_display }}</span>
+                                    <span class="small text-muted">· {{ n.profesional.nombre }} {{ n.profesional.apellido }}</span>
+                                </div>
+                                {% if n.proxima_cita %}<span class="small text-muted">Próxima cita: {{ n.proxima_cita|date:"j M" }}{% if n.proxima_cita_hora %}, {{ n.proxima_cita_hora|time:"H:i" }}{% endif %}</span>{% endif %}
+                            </div>
+                            <div><div class="lbl">Motivo</div><div>{{ n.texto|linebreaksbr }}</div></div>
+                            {% if n.tecnicas or n.que_se_hizo or n.recomendaciones_lista %}
+                                <div class="hist-grid">
+                                    <div class="caja">
+                                        <div class="lbl gris">Qué se hizo</div>
+                                        {% if n.tecnicas %}<div class="d-flex flex-wrap gap-1 mb-2">{% for t in n.tecnicas %}<span class="chip" style="background: var(--bg);">{{ t }}</span>{% endfor %}</div>{% endif %}
+                                        <div class="small">{% if n.que_se_hizo %}{{ n.que_se_hizo|linebreaksbr }}{% else %}—{% endif %}</div>
+                                    </div>
+                                    <div class="caja caja-rec">
+                                        <div class="lbl">Recomendaciones</div>
+                                        {% for r in n.recomendaciones_lista %}
+                                            <div class="small d-flex gap-2 mb-1"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true" style="flex-shrink:0;margin-top:3px"><path d="M5 10.5L8.5 14L15 6.5" stroke="#ff5e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ r }}</div>
+                                        {% empty %}
+                                            <div class="small text-muted">Sin recomendaciones.</div>
+                                        {% endfor %}
+                                        {% if n.recomendaciones_lista and socio.telefono %}
+                                            <a class="small fw-semibold text-decoration-none" target="_blank" rel="noopener"
+                                               href="https://wa.me/{{ socio.telefono|whatsapp_numero }}?text=Hola%20{{ socio.nombre|urlencode }}%2C%20estas%20son%20tus%20recomendaciones%3A%0A{% for r in n.recomendaciones_lista %}-%20{{ r|urlencode }}%0A{% endfor %}">
+                                                <i class="bi bi-whatsapp me-1"></i>Enviar por WhatsApp
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </article>
+                    </li>
+                {% endfor %}
+            </ol>
+            <div class="panel text-center text-muted d-none" id="historialVacio">No hay consultas de este tipo.</div>
+        {% else %}
+            <section class="panel">
+                {% include "socios/_empty_state.html" with icon="bi-journal-text" text="Aún no hay consultas registradas." %}
+            </section>
+        {% endif %}
+    {% endif %}
+
+    {# ---------------- Evaluación nutricional ---------------- #}
+    {% if tab == 'evaluacion' and eval_nutri_form %}
+        {% with f=eval_nutri_form %}
+        <form method="post" action="?tab=evaluacion" novalidate id="evalForm">
+            {% csrf_token %}
+            <input type="hidden" name="tipo_form" value="evaluacion">
+            {% if f.errors %}<div class="alert alert-danger">Revisa los campos marcados en los pasos.</div>{% endif %}
+            <div class="pasos mb-3" role="tablist" aria-label="Pasos de la evaluación">
+                <button type="button" class="paso-btn on" data-paso="1"><span class="paso">1</span>Anamnesis</button>
+                <button type="button" class="paso-btn" data-paso="2"><span class="paso gris">2</span>Encuesta alimentaria</button>
+                <button type="button" class="paso-btn" data-paso="3"><span class="paso gris">3</span>Antropometría</button>
+                <button type="button" class="paso-btn" data-paso="4"><span class="paso gris">4</span>Requerimiento</button>
+            </div>
+            <div class="two">
+                <div class="main">
+                    <div class="paso-panel" data-paso="1">
+                        <section class="panel">
+                            <h2 class="panel-title">Tipo y motivo</h2>
+                            <div class="opciones" role="radiogroup" aria-label="Tipo de evaluación">{% for o in f.tipo %}<label>{{ o.tag }}<span>{{ o.choice_label }}</span></label>{% endfor %}</div>
+                            <div><label class="form-label" for="{{ f.motivo.id_for_label }}">Motivo de consulta</label>{{ f.motivo }}</div>
+                            <div>
+                                <div class="form-label">Objetivo principal</div>
+                                <div class="opciones" role="radiogroup" aria-label="Objetivo">{% for o in f.objetivo %}<label>{{ o.tag }}<span>{{ o.choice_label }}</span></label>{% endfor %}</div>
+                            </div>
+                        </section>
+                        <section class="panel mt-3">
+                            <h2 class="panel-title">Salud y hábitos</h2>
+                            <div class="row g-2">
+                                {% for c in f.anamnesis_campos %}
+                                    <div class="col-md-6"><label class="form-label" for="{{ c.id_for_label }}">{{ c.label }}</label>{{ c }}</div>
+                                {% endfor %}
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="paso-panel d-none" data-paso="2">
+                        <section class="panel">
+                            <h2 class="panel-title">Recordatorio de 24 horas</h2>
+                            <div class="small text-muted">Lo que comió ayer, de la mañana a la noche.</div>
+                            {% for tiempo, hora, detalle in f.r24_filas %}
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-sm-2 fw-semibold">{{ tiempo }}</div>
+                                    <div class="col-sm-3"><label class="visually-hidden" for="{{ hora.id_for_label }}">{{ hora.label }}</label>{{ hora }}</div>
+                                    <div class="col-sm-7"><label class="visually-hidden" for="{{ detalle.id_for_label }}">{{ detalle.label }}</label>{{ detalle }}</div>
+                                </div>
+                            {% endfor %}
+                        </section>
+                        <section class="panel mt-3">
+                            <h2 class="panel-title">Frecuencia de consumo</h2>
+                            <div class="table-responsive">
+                                <table class="table align-middle mb-0 frec" style="min-width: 560px;">
+                                    <thead><tr><th>Grupo</th><th class="text-center">Nunca</th><th class="text-center">1–2 / sem</th><th class="text-center">3–5 / sem</th><th class="text-center">Diario</th></tr></thead>
+                                    <tbody>
+                                        {% for campo in f.frecuencia_filas %}
+                                            <tr>
+                                                <td>{{ campo.label }}</td>
+                                                {% for radio in campo %}<td class="text-center"><label class="m-0"><span class="visually-hidden">{{ campo.label }}: {{ radio.choice_label }}</span>{{ radio.tag }}</label></td>{% endfor %}
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="paso-panel d-none" data-paso="3">
+                        <section class="panel">
+                            <h2 class="panel-title">Medidas básicas</h2>
+                            <div class="row g-2">
+                                {% for c in f.medidas_campos %}<div class="col-6 col-md-3"><label class="form-label" for="{{ c.id_for_label }}">{{ c.label }}</label>{{ c }}{% for e in c.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-4"><div class="caja"><div class="small text-muted">IMC</div><div class="kpi-value" id="vIMC">—</div><div class="small" id="cIMC"></div></div></div>
+                                <div class="col-md-4"><div class="caja"><div class="small text-muted">Índice cintura/cadera</div><div class="kpi-value" id="vICC">—</div><div class="small" id="cICC"></div></div></div>
+                                <div class="col-md-4"><div class="caja"><div class="small text-muted">Suma de 6 pliegues</div><div class="kpi-value" id="vSuma">—</div><div class="small text-muted">mm</div></div></div>
+                            </div>
+                        </section>
+                        <section class="panel mt-3">
+                            <h2 class="panel-title">Pliegues cutáneos (mm, ISAK)</h2>
+                            <div class="row g-2">{% for c in f.pliegues_campos %}<div class="col-6 col-md-4"><label class="form-label" for="{{ c.id_for_label }}">{{ c.label }}</label>{{ c }}</div>{% endfor %}</div>
+                        </section>
+                        <section class="panel mt-3">
+                            <h2 class="panel-title">Bioimpedancia</h2>
+                            <div class="row g-2">{% for c in f.bio_campos %}<div class="col-6 col-md-4"><label class="form-label" for="{{ c.id_for_label }}">{{ c.label }}</label>{{ c }}</div>{% endfor %}</div>
+                        </section>
+                    </div>
+
+                    <div class="paso-panel d-none" data-paso="4">
+                        <section class="panel">
+                            <h2 class="panel-title">Requerimiento de energía</h2>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <div class="form-label">Sexo</div>
+                                    <div class="opciones" role="radiogroup" aria-label="Sexo">{% for o in f.sexo %}<label>{{ o.tag }}<span>{{ o.choice_label }}</span></label>{% endfor %}</div>
+                                </div>
+                                <div class="col-md-6"><label class="form-label" for="{{ f.edad.id_for_label }}">Edad (años)</label>{{ f.edad }}</div>
+                                <div class="col-md-6">
+                                    <div class="form-label">Actividad física</div>
+                                    <div class="d-flex flex-column gap-1 opciones vertical">{% for o in f.factor_actividad %}<label>{{ o.tag }}<span>{{ o.choice_label }}</span></label>{% endfor %}</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-label">Objetivo calórico</div>
+                                    <div class="d-flex flex-column gap-1 opciones vertical">{% for o in f.ajuste_calorico %}<label>{{ o.tag }}<span>{{ o.choice_label }}</span></label>{% endfor %}</div>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-4"><div class="caja"><div class="small text-muted">Metabolismo basal</div><div class="kpi-value" id="vTMB">—</div></div></div>
+                                <div class="col-md-4"><div class="caja"><div class="small text-muted">Gasto total del día</div><div class="kpi-value" id="vGET">—</div></div></div>
+                                <div class="col-md-4"><div class="caja" style="background: var(--primary-soft); border: 1px solid var(--primary);"><div class="small" style="color:#ff8a3d;">Meta para el plan</div><div class="kpi-value" id="vMeta">—</div></div></div>
+                            </div>
+                            <div class="small text-muted" id="vMacros">Completa peso, talla, sexo y edad para calcular.</div>
+                        </section>
+                        <section class="panel mt-3">
+                            <h2 class="panel-title">Diagnóstico y cumplimiento</h2>
+                            <div><label class="form-label" for="{{ f.diagnostico.id_for_label }}">{{ f.diagnostico.label }}</label>{{ f.diagnostico }}</div>
+                            <div style="max-width: 260px;"><label class="form-label" for="{{ f.adherencia.id_for_label }}">{{ f.adherencia.label }}</label>{{ f.adherencia }}<div class="form-text">Solo en controles: cuánto cumplió la pauta anterior.</div></div>
+                        </section>
+                    </div>
+
+                    <div class="d-flex justify-content-between gap-2 mt-3">
+                        <button type="button" class="btn btn-outline-secondary" id="pasoAtras">Anterior</button>
+                        <button type="button" class="btn btn-primary" id="pasoSig">Siguiente</button>
+                        <button type="submit" class="btn btn-primary d-none" id="pasoGuardar">Guardar evaluación</button>
+                    </div>
+                </div>
+                <aside class="side">
+                    <section class="panel">
+                        <h2 class="panel-title">Resumen en vivo</h2>
+                        <dl class="m-0 d-grid gap-2" style="grid-template-columns: 1fr auto;">
+                            <dt class="fw-normal text-muted">IMC</dt><dd class="m-0 fw-semibold" id="rIMC">—</dd>
+                            <dt class="fw-normal text-muted">Suma pliegues</dt><dd class="m-0 fw-semibold" id="rSuma">—</dd>
+                            <dt class="fw-normal text-muted">Meta calórica</dt><dd class="m-0 fw-semibold" style="color:#ff8a3d;" id="rMeta">—</dd>
+                        </dl>
+                        {% if ultima_eval %}<div class="small text-muted">Talla, sexo, edad y antecedentes se precargaron de la evaluación del {{ ultima_eval.fecha|date:"j M" }}.</div>{% endif %}
+                    </section>
+                </aside>
+            </div>
+        </form>
+        {% endwith %}
+    {% endif %}
+
+    {# ---------------- Seguimiento ---------------- #}
+    {% if tab == 'seguimiento' %}
+        {% if series_seguimiento %}
+            <section class="kpis" aria-label="Cambios desde el inicio">
+                {% for r in resumen_seguimiento %}
+                    <div class="kpi">
+                        <div class="kpi-label">{{ r.nombre }}</div>
+                        <div class="kpi-value">{{ r.actual|floatformat:"-1" }}{{ r.unidad }}</div>
+                        <div class="small fw-semibold tono-{{ r.tono }}">{% if r.diff is None %}una sola medición{% elif r.diff == 0 %}sin cambio{% else %}{% if r.diff > 0 %}+{% endif %}{{ r.diff|floatformat:"-1" }}{{ r.unidad }} desde el inicio{% endif %}</div>
+                    </div>
+                {% endfor %}
+            </section>
+            <section class="panel">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="panel-title">Evolución por control</h2>
+                    <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="Medida">
+                        {% for s in series_seguimiento %}<button type="button" class="filtro {% if forloop.first %}on{% endif %}" data-serie="{{ s.clave }}">{{ s.nombre }}</button>{% endfor %}
+                    </div>
+                </div>
+                {% for s in series_seguimiento %}
+                    <div class="serie {% if not forloop.first %}d-none{% endif %}" data-serie="{{ s.clave }}">
+                        <div class="chart" role="img" aria-label="{{ s.nombre }}: {% for p in s.puntos %}{{ p.fecha|date:'j M' }} {{ p.valor|floatformat:'-1' }}{{ s.unidad }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                            {% for p in s.puntos %}
+                                <div class="chart-col"><span class="small text-muted">{{ p.valor|floatformat:"-1" }}</span><div class="bar-med {% if p.ultimo %}ultima{% endif %}" style="height: {{ p.alto }}%;"></div></div>
+                            {% endfor %}
+                        </div>
+                        <div class="chart-labels" aria-hidden="true">{% for p in s.puntos %}<span>{{ p.fecha|date:"j M" }}</span>{% endfor %}</div>
+                    </div>
+                {% endfor %}
+            </section>
+            <section class="panel">
+                <h2 class="panel-title">Controles registrados</h2>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0" style="min-width: 640px;">
+                        <thead><tr><th>Fecha</th><th>Tipo</th><th>Peso</th><th>% grasa</th><th>Músculo</th><th>Cintura</th><th>Cumplió la pauta</th></tr></thead>
+                        <tbody>
+                            {% for e in evaluaciones_nutri %}
+                                <tr>
+                                    <td class="fw-semibold">{{ e.fecha|date:"j M Y" }}</td>
+                                    <td class="text-muted">{{ e.get_tipo_display }}</td>
+                                    <td>{% if e.peso_kg %}{{ e.peso_kg }} kg{% else %}—{% endif %}</td>
+                                    <td>{% if e.grasa_pct %}{{ e.grasa_pct }}%{% else %}—{% endif %}</td>
+                                    <td>{% if e.masa_muscular_kg %}{{ e.masa_muscular_kg }} kg{% else %}—{% endif %}</td>
+                                    <td>{% if e.cintura_cm %}{{ e.cintura_cm }} cm{% else %}—{% endif %}</td>
+                                    <td>{% if e.adherencia is not None %}<span class="badge bg-{% if e.adherencia >= 80 %}success{% elif e.adherencia >= 60 %}warning{% else %}danger{% endif %}">{{ e.adherencia }}%</span>{% else %}—{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% else %}
+            <section class="panel text-center align-items-center py-5">
+                <i class="bi bi-graph-up" style="font-size: 2rem; color: var(--border-strong);" aria-hidden="true"></i>
+                <div class="small text-muted">El seguimiento se arma con las evaluaciones. Registra la evaluación inicial y luego cada control.</div>
+                <a href="?tab=evaluacion" class="btn btn-primary">Registrar evaluación</a>
+            </section>
+        {% endif %}
+    {% endif %}
+
+    {# ---------------- Plan nutricional ---------------- #}
+    {% if tab == 'plan' and plan_form %}
+        {% if plan_vigente %}
+            <div class="panel" style="flex-direction: row; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .8rem 1.1rem;">
+                <span class="text-muted">Plan vigente:</span><strong>{{ plan_vigente.kcal_meta }} kcal · guardado el {{ plan_vigente.fecha|date:"j M Y" }}</strong>
+                <span class="text-muted small">El formulario parte desde este plan; al guardar se crea uno nuevo y queda como vigente.</span>
+            </div>
+        {% endif %}
+        <form method="post" action="?tab=plan" novalidate id="planForm">
+            {% csrf_token %}
+            <input type="hidden" name="tipo_form" value="plan">
+            <div class="two">
+                <div class="main">
+                    <section class="panel">
+                        <h2 class="panel-title"><span class="paso">1</span>Meta del día</h2>
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ plan_form.kcal_meta.id_for_label }}">Calorías (kcal)</label>
+                                {{ plan_form.kcal_meta }}
+                                {% for e in plan_form.kcal_meta.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ plan_form.proteinas_meta.id_for_label }}">Proteínas (g)</label>
+                                {{ plan_form.proteinas_meta }}
+                            </div>
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <h2 class="panel-title"><span class="paso">2</span>Porciones por comida</h2>
+                        <div class="table-responsive">
+                            <table class="table align-middle mb-0 porciones-tabla" style="min-width: 640px;">
+                                <thead><tr><th>Grupo</th>{% for t in plan_tiempos %}<th class="text-center">{{ t }}</th>{% endfor %}</tr></thead>
+                                <tbody>
+                                    {% for fila in plan_form.filas %}
+                                        <tr data-kcal="{{ fila.kcal }}" data-prot="{{ fila.prot }}">
+                                            <td><strong>{{ fila.nombre }}</strong><div class="small text-muted">≈ {{ fila.kcal }} kcal por porción</div></td>
+                                            {% for campo in fila.campos %}<td class="text-center"><label class="visually-hidden" for="{{ campo.id_for_label }}">{{ fila.nombre }}, comida {{ forloop.counter }}</label>{{ campo }}</td>{% endfor %}
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="form-text">Valores por porción referenciales; ajusta las porciones según tu criterio.</div>
+                    </section>
+                    <section class="panel">
+                        <h2 class="panel-title"><span class="paso">3</span>Ejemplo de menú y recomendaciones</h2>
+                        {% for campo in plan_form.menu_campos %}
+                            <div class="row g-2 align-items-center">
+                                <label class="col-sm-3 col-form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                                <div class="col-sm-9">{{ campo }}</div>
+                            </div>
+                        {% endfor %}
+                        <div>
+                            <label class="form-label" for="{{ plan_form.recomendaciones.id_for_label }}">Recomendaciones</label>
+                            {{ plan_form.recomendaciones }}
+                        </div>
+                    </section>
+                </div>
+                <aside class="side">
+                    <section class="panel">
+                        <h2 class="panel-title">Total vs. meta</h2>
+                        <div>
+                            <div class="d-flex justify-content-between small"><span class="text-muted">Energía</span><span><strong id="totKcal">0</strong> / <span id="metaKcal">—</span> kcal</span></div>
+                            <div class="meter"><span id="barKcal" style="width: 0%;"></span></div>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between small"><span class="text-muted">Proteínas</span><span><strong id="totProt">0</strong> / <span id="metaProt">—</span> g</span></div>
+                            <div class="meter"><span id="barProt" style="width: 0%;"></span></div>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Guardar plan</button>
+                        <div class="small text-muted">{{ socio.nombre }} lo verá en su cuenta, en "Mi plan nutricional".</div>
+                    </section>
+                </aside>
+            </div>
+        </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    // Recomendaciones frecuentes: agregan una línea al texto.
+    var recs = document.getElementById('{{ form.recomendaciones.id_for_label }}');
+    document.querySelectorAll('.sugerida').forEach(function (b) {
+        b.addEventListener('click', function () {
+            if (!recs) return;
+            var texto = b.dataset.rec;
+            var lineas = recs.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+            if (lineas.indexOf(texto) === -1) lineas.push(texto);
+            recs.value = lineas.join('\n');
+            b.disabled = true;
+        });
+    });
+
+    // Agenda: días y horarios sugeridos llenan los campos; los horarios tomados se tachan.
+    var ocupados = {{ ocupados_json|safe }};
+    var fecha = document.getElementById('{{ form.proxima_cita.id_for_label }}');
+    var hora = document.getElementById('{{ form.proxima_cita_hora.id_for_label }}');
+    var resumen = document.getElementById('citaResumen');
+    function pintar() {
+        if (!fecha || !hora) return;
+        var tomados = ocupados[fecha.value] || [];
+        document.querySelectorAll('.slot.dia').forEach(function (b) { b.classList.toggle('on', b.dataset.fecha === fecha.value); });
+        document.querySelectorAll('.slot.hora').forEach(function (b) {
+            var tomado = tomados.indexOf(b.dataset.hora) !== -1;
+            b.disabled = tomado;
+            b.setAttribute('aria-label', b.dataset.hora + (tomado ? ', ocupado' : ''));
+            b.classList.toggle('on', !tomado && b.dataset.hora === hora.value);
+        });
+        if (!resumen) return;
+        if (!fecha.value) { resumen.textContent = 'Sin próxima cita'; return; }
+        var d = new Date(fecha.value + 'T12:00:00');
+        var txt = d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+        var strong = document.createElement('strong');
+        strong.style.color = '#ff8a3d';
+        strong.textContent = txt.charAt(0).toUpperCase() + txt.slice(1) + (hora.value ? ', ' + hora.value : ' · elige un horario');
+        resumen.replaceChildren('Próxima cita: ', strong);
+    }
+    document.querySelectorAll('.slot.dia').forEach(function (b) { b.addEventListener('click', function () { fecha.value = b.dataset.fecha; pintar(); }); });
+    document.querySelectorAll('.slot.hora').forEach(function (b) { b.addEventListener('click', function () { hora.value = b.dataset.hora; pintar(); }); });
+    if (fecha) fecha.addEventListener('change', pintar);
+    if (hora) hora.addEventListener('change', pintar);
+    pintar();
+
+    // Historial: filtro por tipo de consulta.
+    var items = document.querySelectorAll('.hist-item');
+    var vacio = document.getElementById('historialVacio');
+    document.querySelectorAll('.filtro').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('.filtro').forEach(function (x) { x.classList.toggle('on', x === b); });
+            var visibles = 0;
+            items.forEach(function (it) {
+                var ver = !b.dataset.filtro || it.dataset.tipo === b.dataset.filtro;
+                it.classList.toggle('d-none', !ver);
+                if (ver) visibles++;
+            });
+            if (vacio) vacio.classList.toggle('d-none', visibles > 0);
+        });
+    });
+
+    // Seguimiento: elegir qué medida graficar.
+    document.querySelectorAll('[data-serie].filtro').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('[data-serie].filtro').forEach(function (x) { x.classList.toggle('on', x === b); });
+            document.querySelectorAll('.serie').forEach(function (s) { s.classList.toggle('d-none', s.dataset.serie !== b.dataset.serie); });
+        });
+    });
+
+    // Evaluación nutricional: pasos y cálculos en vivo (IMC, ICC, pliegues y requerimiento).
+    var evalForm = document.getElementById('evalForm');
+    if (evalForm) {
+        var paso = 1, total = 4;
+        var irA = function (n) {
+            paso = n;
+            evalForm.querySelectorAll('.paso-panel').forEach(function (p) { p.classList.toggle('d-none', +p.dataset.paso !== n); });
+            evalForm.querySelectorAll('.paso-btn').forEach(function (b) {
+                var i = +b.dataset.paso;
+                b.classList.toggle('on', i === n); b.classList.toggle('hecho', i < n);
+                b.querySelector('.paso').classList.toggle('gris', i > n);
+            });
+            document.getElementById('pasoAtras').disabled = n === 1;
+            document.getElementById('pasoSig').classList.toggle('d-none', n === total);
+            document.getElementById('pasoGuardar').classList.toggle('d-none', n !== total);
+        };
+        evalForm.querySelectorAll('.paso-btn').forEach(function (b) { b.addEventListener('click', function () { irA(+b.dataset.paso); }); });
+        document.getElementById('pasoAtras').addEventListener('click', function () { if (paso > 1) irA(paso - 1); });
+        document.getElementById('pasoSig').addEventListener('click', function () { if (paso < total) irA(paso + 1); });
+        var num = function (n) { var el = evalForm.querySelector('[name="' + n + '"]'); return el ? parseFloat(el.value) : NaN; };
+        var marcado = function (n) { var el = evalForm.querySelector('[name="' + n + '"]:checked'); return el ? el.value : ''; };
+        var fmt = function (v) { return Math.round(v).toLocaleString('es-CL'); };
+        var set = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
+        var calc = function () {
+            var peso = num('peso_kg'), talla = num('talla_cm'), cin = num('cintura_cm'), cad = num('cadera_cm');
+            var imc = peso && talla ? peso / Math.pow(talla / 100, 2) : NaN;
+            var clase = isNaN(imc) ? '' : imc < 18.5 ? 'Bajo peso' : imc < 25 ? 'Normal' : imc < 30 ? 'Sobrepeso' : 'Obesidad';
+            set('vIMC', isNaN(imc) ? '—' : imc.toFixed(1)); set('cIMC', clase); set('rIMC', isNaN(imc) ? '—' : imc.toFixed(1) + ' · ' + clase.toLowerCase());
+            var icc = cin && cad ? cin / cad : NaN;
+            set('vICC', isNaN(icc) ? '—' : icc.toFixed(2));
+            var sexo = marcado('sexo');
+            set('cICC', isNaN(icc) ? '' : (icc > (sexo === 'M' ? 0.9 : 0.85) ? 'Riesgo cardiovascular aumentado' : 'Riesgo bajo'));
+            var suma = 0, hay = false;
+            evalForm.querySelectorAll('input.pliegue').forEach(function (i) { var v = parseFloat(i.value); if (!isNaN(v)) { suma += v; hay = true; } });
+            set('vSuma', hay ? suma.toFixed(1) : '—'); set('rSuma', hay ? suma.toFixed(1) + ' mm' : '—');
+            var edad = num('edad'), factor = parseFloat(marcado('factor_actividad')), ajuste = parseInt(marcado('ajuste_calorico') || '0', 10);
+            if (peso && talla && edad && sexo && factor) {
+                var tmb = 10 * peso + 6.25 * talla - 5 * edad + (sexo === 'M' ? 5 : -161);
+                var get = tmb * factor, meta = get * (1 + ajuste / 100);
+                var prot = Math.round(1.8 * peso), grasa = Math.round(meta * 0.25 / 9), cho = Math.max(0, Math.round((meta - prot * 4 - meta * 0.25) / 4));
+                set('vTMB', fmt(tmb) + ' kcal'); set('vGET', fmt(get) + ' kcal'); set('vMeta', fmt(meta) + ' kcal'); set('rMeta', fmt(meta) + ' kcal');
+                set('vMacros', 'Proteínas ' + prot + ' g · Carbohidratos ' + cho + ' g · Grasas ' + grasa + ' g');
+            } else {
+                set('vTMB', '—'); set('vGET', '—'); set('vMeta', '—'); set('rMeta', '—');
+                set('vMacros', 'Completa peso, talla, sexo y edad para calcular.');
+            }
+        };
+        evalForm.addEventListener('input', calc); evalForm.addEventListener('change', calc);
+        irA(1); calc();
+    }
+
+    // Plan nutricional: totales en vivo contra la meta.
+    var planForm = document.getElementById('planForm');
+    if (planForm) {
+        var kcalMeta = planForm.querySelector('[name="kcal_meta"]');
+        var protMeta = planForm.querySelector('[name="proteinas_meta"]');
+        var color = function (r) { return Math.abs(r - 1) <= 0.08 ? 'var(--success)' : (r > 1 ? 'var(--danger)' : 'var(--warning)'); };
+        var totales = function () {
+            var k = 0, p = 0;
+            planForm.querySelectorAll('tr[data-kcal]').forEach(function (tr) {
+                var n = 0;
+                tr.querySelectorAll('input.porcion').forEach(function (i) { n += parseInt(i.value, 10) || 0; });
+                k += n * parseInt(tr.dataset.kcal, 10); p += n * parseInt(tr.dataset.prot, 10);
+            });
+            var mk = parseInt(kcalMeta.value, 10) || 0, mp = parseInt(protMeta.value, 10) || 0;
+            document.getElementById('totKcal').textContent = k.toLocaleString('es-CL');
+            document.getElementById('totProt').textContent = p;
+            document.getElementById('metaKcal').textContent = mk ? mk.toLocaleString('es-CL') : '—';
+            document.getElementById('metaProt').textContent = mp || '—';
+            var bk = document.getElementById('barKcal'), bp = document.getElementById('barProt');
+            bk.style.width = (mk ? Math.min(100, k / mk * 100) : 0) + '%'; bk.style.background = mk ? color(k / mk) : 'var(--border)';
+            bp.style.width = (mp ? Math.min(100, p / mp * 100) : 0) + '%'; bp.style.background = mp ? color(p / mp) : 'var(--border)';
+        };
+        planForm.addEventListener('input', totales);
+        totales();
+    }
+})();
+</script>
+{% endblock %}

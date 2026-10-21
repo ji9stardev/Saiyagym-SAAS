@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Nueva cuenta de personal - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h3>Nueva cuenta de personal</h3>
+    <div class="text-muted">Crea el acceso para tu kinesiólogo o nutricionista.</div>
+</div>
+<div class="card stat-card">
+    <div class="card-body p-4">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="row g-3">
+                {% for field in form %}
+                    <div class="col-md-6">
+                        {% include "socios/_field.html" %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Crear cuenta</button>
+                <a href="{% url 'personal_list' %}" class="btn btn-outline-secondary">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

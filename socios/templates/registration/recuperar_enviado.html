@@ -1,0 +1,7 @@
+{% extends "registration/_auth_base.html" %}
+{% block title %}Revisa tu correo{% endblock %}
+{% block content %}
+<h1>Revisa tu correo</h1>
+<p class="lead">Si el correo está registrado en el gimnasio, te llegará en unos minutos un enlace para crear tu contraseña nueva. Revisa también la carpeta de spam.</p>
+<a href="{% url 'login' %}" class="btn sec">Volver a iniciar sesión</a>
+{% endblock %}

@@ -1,0 +1,174 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}{{ titulo }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .pro { display: flex; flex-direction: column; gap: 1.5rem; }
+    .pro-date::first-letter { text-transform: uppercase; }
+    .pro-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.25rem; letter-spacing: .02em; text-transform: uppercase; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: .7rem; }
+    .panel-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem 1.25rem; }
+    .kpi-label { font-size: .85rem; color: var(--muted); }
+    .kpi-value { font-family: var(--font-display); font-size: 2rem; font-weight: 600; line-height: 1.2; }
+    .kpi-hint { font-size: .82rem; color: var(--muted-2); }
+    .row-item { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; border-radius: 12px; background: var(--surface-2); }
+    .hora { width: 56px; flex-shrink: 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; line-height: 1.1; }
+    .rtab { min-height: 36px; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-weight: 600; font-size: .8rem; }
+    .rtab.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    .ok-line { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .9rem; padding: .4rem 0; }
+    .ok-line i { color: var(--success); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="pro">
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <div class="text-muted small pro-date">{% now "l j \d\e F" %}{% if consultas_hoy %} · {{ consultas_hoy|length }} consulta{{ consultas_hoy|length|pluralize }} hoy{% endif %}</div>
+            <h1 class="pro-title">Hola, {{ user.nombre }}</h1>
+        </div>
+    </header>
+
+    <section class="kpis" aria-label="Indicadores">
+        <div class="kpi">
+            <div class="kpi-label">Pacientes activos</div>
+            <div class="kpi-value">{{ pacientes_filas|length }}</div>
+            <div class="kpi-hint">con servicio confirmado</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Evaluaciones este mes</div>
+            <div class="kpi-value">{{ evaluaciones_mes }}</div>
+            <div class="kpi-hint">iniciales y controles</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Pautas por enviar</div>
+            <div class="kpi-value" {% if pautas_por_enviar %}style="color: var(--warning);"{% endif %}>{{ pautas_por_enviar|length }}</div>
+            <div class="kpi-hint">evaluados sin plan nuevo</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Controles vencidos</div>
+            <div class="kpi-value" {% if controles_vencidos %}style="color: var(--danger);"{% endif %}>{{ controles_vencidos|length }}</div>
+            <div class="kpi-hint">cita pasada sin atención</div>
+        </div>
+    </section>
+
+    <div class="grid2">
+        <section class="panel">
+            <h2 class="panel-title">Consultas de hoy</h2>
+            {% for c in consultas_hoy %}
+                <div class="row-item">
+                    <div class="hora">{% if c.proxima_cita_hora %}{{ c.proxima_cita_hora|time:"H:i" }}{% else %}—{% endif %}</div>
+                    <div class="flex-grow-1 overflow-hidden">
+                        <div class="fw-semibold text-truncate">{{ c.socio.nombre }} {{ c.socio.apellido }}</div>
+                        <div class="small text-muted text-truncate">Agendado en la consulta del {{ c.fecha|date:"j M" }}</div>
+                    </div>
+                    <a href="{% url 'detalle_cliente_nutricionista' c.socio_id %}?tab=evaluacion" class="btn btn-outline-secondary btn-sm">Iniciar</a>
+                </div>
+            {% empty %}
+                <div class="ok-line"><i class="bi bi-calendar-check"></i>No tienes consultas agendadas para hoy.</div>
+            {% endfor %}
+        </section>
+
+        <section class="panel">
+            <div class="d-flex justify-content-between align-items-baseline gap-2">
+                <h2 class="panel-title">Recordatorios</h2>
+                {% if total_recordatorios %}<span class="small text-muted">{{ total_recordatorios }} pendiente{{ total_recordatorios|pluralize }}</span>{% endif %}
+            </div>
+            {% if total_recordatorios %}
+                <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="Tipo de recordatorio">
+                    <button type="button" class="rtab on" data-grupo="vencidos">Controles vencidos · {{ controles_vencidos|length }}</button>
+                    <button type="button" class="rtab" data-grupo="pautas">Pautas por enviar · {{ pautas_por_enviar|length }}</button>
+                    <button type="button" class="rtab" data-grupo="solicitudes">Solicitudes · {{ solicitudes_nuevas|length }}</button>
+                </div>
+                <div class="grupo" data-grupo="vencidos">
+                    {% for v in controles_vencidos %}
+                        <div class="row-item mb-2">
+                            <span class="avatar-sm m-0">{{ v.socio|initials }}</span>
+                            <div class="flex-grow-1 overflow-hidden">
+                                <div class="fw-semibold text-truncate">{{ v.socio.nombre }} {{ v.socio.apellido }}</div>
+                                <div class="small" style="color: {% if v.dias > 7 %}var(--danger){% else %}var(--warning){% endif %};">Control tocaba hace {{ v.dias }} día{{ v.dias|pluralize }}</div>
+                            </div>
+                            {% if v.socio.telefono %}
+                                <a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="https://wa.me/{{ v.socio.telefono|whatsapp_numero }}?text=Hola%20{{ v.socio.nombre|urlencode }}%2C%20te%20escribo%20para%20agendar%20tu%20control%20nutricional.%20%C2%BFQu%C3%A9%20d%C3%ADa%20te%20acomoda%3F"><i class="bi bi-whatsapp me-1"></i>Recordar</a>
+                            {% else %}
+                                <a class="btn btn-outline-secondary btn-sm" href="{% url 'detalle_cliente_nutricionista' v.socio.pk %}">Ficha</a>
+                            {% endif %}
+                        </div>
+                    {% empty %}
+                        <div class="ok-line"><i class="bi bi-check2-circle"></i>Ningún control vencido.</div>
+                    {% endfor %}
+                </div>
+                <div class="grupo d-none" data-grupo="pautas">
+                    {% for p in pautas_por_enviar %}
+                        <div class="row-item mb-2">
+                            <span class="avatar-sm m-0">{{ p.socio|initials }}</span>
+                            <div class="flex-grow-1 overflow-hidden">
+                                <div class="fw-semibold text-truncate">{{ p.socio.nombre }} {{ p.socio.apellido }}</div>
+                                <div class="small" style="color: {% if p.dias >= 5 %}var(--danger){% else %}var(--warning){% endif %};">Evaluado hace {{ p.dias }} día{{ p.dias|pluralize }} · falta el plan</div>
+                            </div>
+                            <a class="btn btn-primary btn-sm" href="{% url 'detalle_cliente_nutricionista' p.socio.pk %}?tab=plan">Armar plan</a>
+                        </div>
+                    {% empty %}
+                        <div class="ok-line"><i class="bi bi-check2-circle"></i>Todas las evaluaciones tienen su plan.</div>
+                    {% endfor %}
+                </div>
+                <div class="grupo d-none" data-grupo="solicitudes">
+                    {% for c in solicitudes_nuevas %}
+                        <div class="row-item mb-2">
+                            <span class="avatar-sm m-0">{{ c.usuario|initials }}</span>
+                            <div class="flex-grow-1 overflow-hidden">
+                                <div class="fw-semibold text-truncate">{{ c.usuario.nombre }} {{ c.usuario.apellido }}</div>
+                                <div class="small text-muted text-truncate">{{ c.servicio.nombre }} · {{ c.fecha_solicitud|date:"j M" }} · el gimnasio la confirma</div>
+                            </div>
+                            <a class="btn btn-outline-secondary btn-sm" href="{% url 'detalle_cliente_nutricionista' c.usuario_id %}">Ficha</a>
+                        </div>
+                    {% empty %}
+                        <div class="ok-line"><i class="bi bi-check2-circle"></i>No hay solicitudes nuevas.</div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="ok-line"><i class="bi bi-check2-circle"></i>Todo al día: sin controles vencidos, pautas pendientes ni solicitudes.</div>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="panel">
+        <h2 class="panel-title">Mis pacientes</h2>
+        {% if pacientes_filas %}
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" style="min-width: 720px;">
+                    <thead><tr><th>Paciente</th><th>Última evaluación</th><th>Plan vigente</th><th>Próxima cita</th><th><span class="visually-hidden">Acciones</span></th></tr></thead>
+                    <tbody>
+                        {% for f in pacientes_filas %}
+                            <tr>
+                                <td class="fw-semibold">{{ f.socio.nombre }} {{ f.socio.apellido }}</td>
+                                <td class="text-muted">{% if f.eval %}{{ f.eval.fecha|date:"j M" }}{% if f.eval.peso_kg %} · {{ f.eval.peso_kg }} kg{% endif %}{% if f.eval.imc %} · IMC {{ f.eval.imc }}{% endif %}{% else %}<span style="color: var(--warning);">Sin evaluación</span>{% endif %}</td>
+                                <td class="text-muted">{% if f.plan %}{{ f.plan.kcal_meta }} kcal · {{ f.plan.fecha|date:"j M" }}{% else %}—{% endif %}</td>
+                                <td class="text-muted">{% if f.proxima %}{{ f.proxima|date:"D j M" }}{% if f.proxima_hora %}, {{ f.proxima_hora|time:"H:i" }}{% endif %}{% else %}—{% endif %}</td>
+                                <td class="text-end"><a href="{% url 'detalle_cliente_nutricionista' f.socio.pk %}" class="small fw-semibold text-decoration-none">Ver ficha</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {% include "socios/_empty_state.html" with icon="bi-people" text="Aún no tienes pacientes con el servicio confirmado." %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('.rtab').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('.rtab').forEach(function (x) { x.classList.toggle('on', x === b); });
+            document.querySelectorAll('.grupo').forEach(function (g) { g.classList.toggle('d-none', g.dataset.grupo !== b.dataset.grupo); });
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "registration/_auth_base.html" %}
+{% block title %}Nueva contraseña{% endblock %}
+{% block content %}
+{% if validlink %}
+  <h1>Crea tu contraseña</h1>
+  <p class="lead">Escríbela dos veces para confirmarla.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% for campo in form %}{% include "registration/_campo_auth.html" %}{% endfor %}
+    <button type="submit" class="btn">Guardar contraseña</button>
+  </form>
+{% else %}
+  <h1>Enlace vencido</h1>
+  <p class="lead">Este enlace ya se usó o expiró. Pide uno nuevo.</p>
+  <a href="{% url 'recuperar_contrasena' %}" class="btn">Pedir otro enlace</a>
+{% endif %}
+{% endblock %}

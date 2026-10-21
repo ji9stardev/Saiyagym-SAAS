@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% load socios_extras %}
+{% block title %}Pagos - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h3>Pagos</h3>
+        <div class="text-muted">{{ paginator.count }} pago{{ paginator.count|pluralize }} registrado{{ paginator.count|pluralize }}</div>
+    </div>
+    <a href="{% url 'pago_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Registrar pago</a>
+</div>
+
+<div class="card stat-card mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-sm-6 col-md-4">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="q" value="{{ q }}" class="form-control border-start-0 ps-0" placeholder="RUT, nombre o apellido">
+                </div>
+            </div>
+            <div class="col-sm-4 col-md-3">
+                <select name="estado" class="form-select">
+                    <option value="">Todos los estados</option>
+                    {% for value, label in estados %}
+                        <option value="{{ value }}" {% if estado == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto form-check">
+                <input type="checkbox" name="con_comprobante" value="1" id="con_comprobante" class="form-check-input" {% if con_comprobante %}checked{% endif %}>
+                <label for="con_comprobante" class="form-check-label small">Solo con comprobante</label>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-outline-secondary" type="submit">Filtrar</button>
+                {% if q or estado or con_comprobante %}<a href="{% url 'pago_list' %}" class="btn btn-link text-muted">Limpiar</a>{% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card stat-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Socio</th>
+                    <th>Plan</th>
+                    <th>Periodo</th>
+                    <th>Monto</th>
+                    <th>Vencimiento</th>
+                    <th>Estado</th>
+                    <th>Método</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pago in pagos %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'socio_detail' pago.membresia.usuario_id %}" class="text-decoration-none d-flex align-items-center">
+                                <span class="avatar-sm">{{ pago.membresia.usuario|initials }}</span>
+                                <div>
+                                    <div class="text-dark fw-semibold">{{ pago.membresia.usuario.nombre }} {{ pago.membresia.usuario.apellido }}</div>
+                                    <small class="text-muted">{{ pago.membresia.usuario.rut }}{% if pago.membresia.usuario.codigo_socio %} · ID {{ pago.membresia.usuario.codigo_socio }}{% endif %}</small>
+                                </div>
+                            </a>
+                        </td>
+                        <td>{{ pago.membresia.plan }}</td>
+                        <td>{{ pago.periodo }}</td>
+                        <td class="fw-semibold">${{ pago.monto|clp }}</td>
+                        <td>{{ pago.fecha_vencimiento }}</td>
+                        <td><span class="badge bg-{{ pago.estado|estado_color }}">{{ pago.get_estado_display }}</span></td>
+                        <td>
+                            {% if pago.metodo_pago %}{{ pago.get_metodo_pago_display }}{% else %}<span class="text-muted">—</span>{% endif %}
+                            {% if pago.comprobante %}
+                                <a href="{{ pago.comprobante.url }}" target="_blank" rel="noopener" class="badge bg-primary text-decoration-none ms-1">
+                                    <i class="bi bi-paperclip"></i> Ver comprobante
+                                </a>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if pago.estado != 'pagado' %}
+                                <form method="post" action="{% url 'pago_marcar_pagado' pago.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="btn btn-sm btn-success">Marcar pagado</button>
+                                </form>
+                            {% endif %}
+                            <a href="{% url 'pago_update' pago.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="8">{% include "socios/_empty_state.html" with icon="bi-cash-coin" text="No hay pagos registrados." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if is_paginated %}
+<nav class="mt-3">
+    <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ q }}&estado={{ estado }}">Anterior</a></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span></li>
+        {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ q }}&estado={{ estado }}">Siguiente</a></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

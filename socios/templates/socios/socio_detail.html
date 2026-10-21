@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load socios_extras %}
+{% block title %}{{ socio }} - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-start flex-wrap gap-3">
+    <div class="d-flex align-items-center gap-3">
+        <span class="avatar-sm" style="width:52px; height:52px; font-size:1.1rem;">{{ socio|initials }}</span>
+        <div>
+            <h3 class="mb-0">{{ socio.nombre }} {{ socio.apellido }}</h3>
+            <div class="text-muted">RUT {{ socio.rut }}{% if socio.codigo_socio %} · Código de socio {{ socio.codigo_socio }}{% endif %}</div>
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'socio_update' socio.pk %}" class="btn btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Editar</a>
+        <form method="post" action="{% url 'restablecer_contrasena' socio.pk %}" class="m-0" data-no-loading onsubmit="return confirm('¿Generar una contraseña nueva para {{ socio.nombre|escapejs }}? La actual dejará de funcionar.');">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1"></i>Nueva contraseña</button>
+        </form>
+        <a href="{% url 'rutina_create' %}?socio={{ socio.pk }}" class="btn btn-outline-primary"><i class="bi bi-lightning-charge me-1"></i>Asignar rutina</a>
+        <a href="{% url 'membresia_create' %}?socio={{ socio.pk }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Asignar membresía</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="text-muted small">Email</div>
+            <div class="fw-semibold">{{ socio.email|default:"—" }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="text-muted small">Teléfono</div>
+            <div class="fw-semibold">{{ socio.telefono|default:"—" }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="text-muted small">Estado</div>
+            <div>
+                {% if socio.activo %}
+                    <span class="badge bg-success">Activo</span>
+                {% else %}
+                    <span class="badge bg-secondary">Inactivo</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card stat-card mb-4">
+    <div class="card-header bg-white">Rutinas</div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr><th>Nombre</th><th>Objetivo</th><th>Ejercicios</th><th>Asignada</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for r in rutinas %}
+                    <tr>
+                        <td class="fw-semibold">{{ r.nombre }}</td>
+                        <td>{{ r.objetivo|default:"—" }}</td>
+                        <td>{{ r.items.count }}</td>
+                        <td>{{ r.fecha_asignacion }}</td>
+                        <td>{% if r.activa %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-secondary">Inactiva</span>{% endif %}</td>
+                        <td class="text-end">
+                            <a href="{% url 'rutina_update' r.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6">{% include "socios/_empty_state.html" with icon="bi-lightning-charge" text="Sin rutinas asignadas." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card stat-card mb-4">
+    <div class="card-header bg-white">Membresías</div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr><th>Plan</th><th>Inicio</th><th>Fin</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for m in membresias %}
+                    <tr>
+                        <td class="fw-semibold">{{ m.plan }}</td>
+                        <td>{{ m.fecha_inicio }}</td>
+                        <td>{{ m.fecha_fin }}</td>
+                        <td><span class="badge bg-{{ m.estado|estado_color }}">{{ m.get_estado_display }}</span></td>
+                        <td class="text-end">
+                            <a href="{% url 'membresia_update' m.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                            <a href="{% url 'pago_create' %}?membresia={{ m.pk }}" class="btn btn-sm btn-outline-secondary">Registrar pago</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5">{% include "socios/_empty_state.html" with icon="bi-card-checklist" text="Sin membresías registradas." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card stat-card">
+    <div class="card-header bg-white">Pagos</div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr><th>Periodo</th><th>Monto</th><th>Vencimiento</th><th>Fecha pago</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+                {% for p in pagos %}
+                    <tr>
+                        <td>{{ p.periodo }}</td>
+                        <td class="fw-semibold">${{ p.monto|clp }}</td>
+                        <td>{{ p.fecha_vencimiento }}</td>
+                        <td>{{ p.fecha_pago|default:"—" }}</td>
+                        <td><span class="badge bg-{{ p.estado|estado_color }}">{{ p.get_estado_display }}</span></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5">{% include "socios/_empty_state.html" with icon="bi-receipt" text="Sin pagos registrados." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

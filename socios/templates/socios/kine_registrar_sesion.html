@@ -1,0 +1,149 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}Registrar sesión · {{ socio.nombre }} {{ socio.apellido }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .ses { display: flex; flex-direction: column; gap: 1.25rem; }
+    .ses-title { margin: .25rem 0 0; font-family: var(--font-display); font-weight: 700; font-size: 2.1rem; letter-spacing: .02em; text-transform: uppercase; }
+    .ses-grid { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+    .ses-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+    .ses-side { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: .9rem; }
+    .panel-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .patient-chip { display: flex; align-items: center; gap: .6rem; padding: .4rem .9rem .4rem .4rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; }
+    .patient-chip:hover { color: var(--text); border-color: var(--border-strong); }
+    .plan-prev { padding: .9rem 1rem; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); font-size: .92rem; }
+    .plan-prev strong { color: var(--primary-dark); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; margin-right: .5rem; }
+
+    .eva { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; }
+    .eva label { margin: 0; }
+    .eva input { position: absolute; opacity: 0; pointer-events: none; }
+    .eva span { display: flex; align-items: center; justify-content: center; min-height: 42px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 700; font-size: .85rem; color: var(--text-2); cursor: pointer; transition: background-color .12s ease, border-color .12s ease; }
+    .eva input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .eva .bajo input:checked + span { background: var(--success); border-color: var(--success); color: var(--on-primary); }
+    .eva .medio input:checked + span { background: var(--warning); border-color: var(--warning); color: var(--on-primary); }
+    .eva .alto input:checked + span { background: var(--danger); border-color: var(--danger); color: var(--on-primary); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .chips label { margin: 0; }
+    .chips input { position: absolute; opacity: 0; pointer-events: none; }
+    .chips span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .9rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; font-size: .85rem; color: var(--text-2); cursor: pointer; }
+    .chips input:checked + span { background: var(--primary-soft); border-color: var(--primary); color: #ff8a3d; }
+    .chips input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .med-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .6rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<form method="post" class="ses" novalidate>
+    {% csrf_token %}
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <div class="text-muted small">{% now "j \d\e F, H:i" %}</div>
+            <h1 class="ses-title">Registrar sesión</h1>
+        </div>
+        <a href="{% url 'evolucion_kine' socio.pk %}" class="patient-chip">
+            <span class="avatar-sm m-0">{{ socio|initials }}</span>
+            <span>
+                <span class="d-block fw-semibold small">{{ socio.nombre }} {{ socio.apellido }}</span>
+                <span class="d-block small text-muted">Sesión {{ numero }}{% if saldo %} · quedan {{ saldo.sesiones_disponibles }} en su pack{% endif %}</span>
+            </span>
+        </a>
+    </header>
+
+    {% if ultima and ultima.plan %}
+        <div class="plan-prev"><strong>Plan que dejaste la sesión anterior</strong>{{ ultima.plan }}</div>
+    {% endif %}
+
+    {% if form.non_field_errors %}<div class="alert alert-danger mb-0">{{ form.non_field_errors }}</div>{% endif %}
+
+    <div class="ses-grid">
+        <div class="ses-main">
+            <section class="panel">
+                <div class="form-check form-switch m-0">
+                    {{ form.asistio }}
+                    <label class="form-check-label fw-semibold" for="{{ form.asistio.id_for_label }}">El paciente asistió</label>
+                </div>
+                <div class="small text-muted">Si lo desmarcas, queda registrada la ausencia y no se descuenta del pack.</div>
+            </section>
+
+            <section class="panel" aria-labelledby="dolorTitulo">
+                <h2 class="panel-title" id="dolorTitulo">Dolor (escala 0 a 10)</h2>
+                {% include "socios/_escala_dolor.html" with campo=form.dolor_antes %}
+                {% include "socios/_escala_dolor.html" with campo=form.dolor_despues %}
+            </section>
+
+            <section class="panel">
+                <h2 class="panel-title">Notas de la sesión</h2>
+                <div>
+                    <label class="form-label" for="{{ form.subjetivo.id_for_label }}">{{ form.subjetivo.label }}</label>
+                    {{ form.subjetivo }}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.objetivo.id_for_label }}">{{ form.objetivo.label }}</label>
+                    {{ form.objetivo }}
+                </div>
+                <div>
+                    <div class="form-label mb-2">Mediciones <span class="text-muted fw-normal">(se grafican en la evolución)</span></div>
+                    <div class="d-flex flex-column gap-2">
+                        {% for nombre, valor in form.mediciones_campos %}
+                            <div class="med-row">
+                                <div>
+                                    <label class="visually-hidden" for="{{ nombre.id_for_label }}">{{ nombre.label }}: nombre</label>
+                                    {{ nombre }}
+                                    {% for error in nombre.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                                </div>
+                                <div>
+                                    <label class="visually-hidden" for="{{ valor.id_for_label }}">{{ nombre.label }}: valor</label>
+                                    {{ valor }}
+                                    {% for error in valor.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <div class="form-text">Usa siempre el mismo nombre para que se puedan comparar entre sesiones.</div>
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.plan.id_for_label }}">{{ form.plan.label }}</label>
+                    {{ form.plan }}
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel-title">Técnicas aplicadas</h2>
+                <div class="chips" role="group" aria-label="Técnicas aplicadas">
+                    {% for opcion in form.tecnicas %}
+                        <label>{{ opcion.tag }}<span>{{ opcion.choice_label }}</span></label>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel-title">Ejercicios para la casa</h2>
+                {{ form.ejercicios_casa }}
+                <div class="form-text">Uno por línea, con series y repeticiones.</div>
+            </section>
+        </div>
+
+        <aside class="ses-side">
+            <section class="panel">
+                <h2 class="panel-title">Al guardar</h2>
+                <div class="d-flex justify-content-between small">
+                    <span class="text-muted">Pack de sesiones</span>
+                    <strong>{% if saldo %}{{ saldo.sesiones_disponibles }} → {% if saldo.sesiones_disponibles %}{{ saldo.sesiones_disponibles|add:"-1" }}{% else %}0{% endif %}{% else %}Sin pack{% endif %}</strong>
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.proxima_cita.id_for_label }}">Próxima cita</label>
+                    {{ form.proxima_cita }}
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Guardar sesión</button>
+                <a href="{% url 'detalle_cliente_kinesiologo' socio.pk %}" class="btn btn-outline-secondary w-100">Cancelar</a>
+            </section>
+            {% if saldo and not saldo.sesiones_disponibles %}
+                <div class="alert alert-warning mb-0 small">{{ socio.nombre }} no tiene sesiones disponibles. Puedes registrar la sesión igual, pero no se descontará de ningún pack.</div>
+            {% endif %}
+        </aside>
+    </div>
+</form>
+{% endblock %}

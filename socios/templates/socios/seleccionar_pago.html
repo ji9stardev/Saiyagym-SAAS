@@ -1,0 +1,49 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Elige cómo pagar - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2">
+    <h3 class="fw-bold mb-0">Elige cómo pagar</h3>
+    <div class="text-muted">
+        {{ pago.membresia.plan.nombre }} · <span class="fw-semibold text-white">${{ pago.monto|clp }}</span>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card stat-card h-100 text-center p-4">
+            <i class="bi bi-cash-coin fs-1 mb-3" style="color: var(--primary);"></i>
+            <h5 class="fw-bold">Efectivo</h5>
+            <p class="text-muted small flex-grow-1">Paga en recepción o directamente con tu coach.</p>
+            <form method="post" action="{% url 'pago_efectivo' pago.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary w-100">Elegir efectivo</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card h-100 text-center p-4">
+            <i class="bi bi-bank fs-1 mb-3" style="color: var(--primary);"></i>
+            <h5 class="fw-bold">Transferencia</h5>
+            <p class="text-muted small flex-grow-1">Transfiere y sube el comprobante para que confirmemos tu pago.</p>
+            <a href="{% url 'pago_transferencia' pago.pk %}" class="btn btn-primary w-100">Elegir transferencia</a>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card h-100 text-center p-4">
+            <i class="bi bi-credit-card fs-1 mb-3" style="color: var(--primary);"></i>
+            <h5 class="fw-bold">Débito / Crédito</h5>
+            <p class="text-muted small flex-grow-1">Paga en línea de forma segura con Mercado Pago.</p>
+            {% if mercadopago_disponible %}
+                <a href="{% url 'pago_mercadopago' pago.pk %}" class="btn btn-primary w-100">Pagar con Mercado Pago</a>
+            {% else %}
+                <button type="button" class="btn btn-outline-secondary w-100" disabled>Próximamente</button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="text-center mt-4">
+    <a href="{% url 'mi_cuenta' %}" class="text-muted small">Elegir esto más tarde desde Mi cuenta</a>
+</div>
+{% endblock %}

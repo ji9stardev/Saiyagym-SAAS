@@ -1,0 +1,69 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}{{ sesion.nombre_rutina }} - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2 d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+        <h3 class="fw-bold mb-0">{{ sesion.nombre_rutina }}</h3>
+        <div class="text-muted">{{ sesion.fecha_inicio|date:"d/m/Y H:i" }}</div>
+    </div>
+    <a href="{% url 'historial_entrenamientos' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Historial</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-4">
+        <div class="card p-3 text-center">
+            <div class="text-muted small">Duración</div>
+            <div class="fs-4 fw-bold">{{ sesion.duracion|duracion_legible }}</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="card p-3 text-center">
+            <div class="text-muted small">Series completadas</div>
+            <div class="fs-4 fw-bold">{{ sesion.series_completadas }}</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="card p-3 text-center">
+            <div class="text-muted small">Volumen total</div>
+            <div class="fs-4 fw-bold">{{ sesion.volumen_total|clp }} kg</div>
+        </div>
+    </div>
+</div>
+
+{% for grupo in grupos %}
+    <div class="card mb-3">
+        <div class="card-header">
+            <i class="bi {{ grupo.ejercicio.grupo_muscular|grupo_icon }} me-1" style="color: var(--primary);"></i>
+            {{ grupo.ejercicio.nombre }}
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr><th style="width: 60px;">Serie</th><th>Peso</th><th>Reps</th><th class="text-center">Hecha</th></tr>
+                </thead>
+                <tbody>
+                    {% for serie in grupo.series %}
+                        <tr class="{% if not serie.completada %}text-muted{% endif %}">
+                            <td class="fw-semibold">{{ serie.numero_serie }}</td>
+                            <td>{{ serie.peso }} kg</td>
+                            <td>{{ serie.repeticiones }}</td>
+                            <td class="text-center">
+                                {% if serie.completada %}
+                                    <i class="bi bi-check-circle-fill text-success"></i>
+                                {% else %}
+                                    <i class="bi bi-dash-circle"></i>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% empty %}
+    <div class="card">
+        {% include "socios/_empty_state.html" with icon="bi-lightning-charge" text="No se registraron series en este entrenamiento." %}
+    </div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Ejercicios - Gimnasio{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h3>Catálogo de ejercicios</h3>
+        <div class="text-muted">Ejercicios disponibles para armar rutinas, con su video de referencia.</div>
+    </div>
+    <a href="{% url 'ejercicio_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nuevo ejercicio</a>
+</div>
+
+<div class="card stat-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr><th>Nombre</th><th>Grupo muscular</th><th>Video</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for ejercicio in ejercicios %}
+                    <tr>
+                        <td class="fw-semibold">{{ ejercicio.nombre }}</td>
+                        <td>{{ ejercicio.get_grupo_muscular_display }}</td>
+                        <td>
+                            {% if ejercicio.video_url %}
+                                <a href="{{ ejercicio.video_url }}" target="_blank" rel="noopener" class="text-decoration-none">
+                                    <i class="bi bi-youtube text-danger"></i> Ver video
+                                </a>
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if ejercicio.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="{% url 'ejercicio_update' ejercicio.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5">{% include "socios/_empty_state.html" with icon="bi-lightning-charge" text="Aún no hay ejercicios en el catálogo." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

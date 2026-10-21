@@ -1,0 +1,82 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Pagar {{ tipo_label }} - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2">
+    <h3 class="fw-bold mb-0">{{ tipo_label }} con {{ kine.nombre }} {{ kine.apellido }}</h3>
+    <div class="text-muted">Este pago lo recibe y aprueba directamente tu kinesiólogo, no el gimnasio.</div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header">Resumen</div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Servicio</span>
+                    <span class="fw-semibold">{{ tipo_label }}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted">Sesiones incluidas</span>
+                    <span class="fw-semibold">{{ sesiones }}</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Total a pagar</span>
+                    <span class="fs-4 fw-bold">${{ monto|clp }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Datos para transferir a tu kinesiólogo</div>
+            <div class="card-body">
+                {% if perfil.numero_cuenta %}
+                    <dl class="row mb-0 small">
+                        {% if perfil.banco %}<dt class="col-5">Banco</dt><dd class="col-7">{{ perfil.banco }}</dd>{% endif %}
+                        {% if perfil.tipo_cuenta %}<dt class="col-5">Tipo de cuenta</dt><dd class="col-7">{{ perfil.tipo_cuenta }}</dd>{% endif %}
+                        <dt class="col-5">N.º de cuenta</dt><dd class="col-7">{{ perfil.numero_cuenta }}</dd>
+                        {% if perfil.titular_nombre %}<dt class="col-5">Titular</dt><dd class="col-7">{{ perfil.titular_nombre }}</dd>{% endif %}
+                        {% if perfil.rut_titular %}<dt class="col-5">RUT titular</dt><dd class="col-7">{{ perfil.rut_titular }}</dd>{% endif %}
+                    </dl>
+                {% else %}
+                    <p class="text-muted small mb-0">Tu kinesiólogo aún no cargó sus datos de transferencia. Coordina el pago directamente con él/ella.</p>
+                {% endif %}
+                {% if perfil.alias_o_link_pago %}
+                    <p class="text-muted small mt-2 mb-0"><i class="bi bi-link-45deg me-1"></i>{{ perfil.alias_o_link_pago }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">Confirmar pago</div>
+            <div class="card-body">
+                {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">{{ form.metodo_pago.label }}</label>
+                        {% for radio in form.metodo_pago %}
+                            <div class="form-check">
+                                {{ radio.tag }}
+                                <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                            </div>
+                        {% endfor %}
+                        {% for error in form.metodo_pago.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">{{ form.comprobante_pago.label }}</label>
+                        {{ form.comprobante_pago }}
+                        <div class="form-text">Solo si pagaste por transferencia.</div>
+                        {% for error in form.comprobante_pago.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2">Enviar pago</button>
+                </form>
+                <p class="text-muted small mt-3 mb-0">Quedará <strong>pendiente de validación</strong> hasta que tu kinesiólogo lo apruebe.</p>
+            </div>
+        </div>
+        <a href="{% url 'servicios' %}" class="d-inline-block mt-3 small">&larr; Volver a servicios</a>
+    </div>
+</div>
+{% endblock %}

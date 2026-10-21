@@ -1,0 +1,25 @@
+{% load socios_extras %}
+<div class="body-diagram-wrap">
+    <svg viewBox="0 0 200 400" class="body-diagram" aria-hidden="true">
+        <circle cx="100" cy="28" r="20" class="bd-neutral" />
+        <rect x="90" y="45" width="20" height="16" class="bd-neutral" />
+        <rect x="62" y="60" width="76" height="55" rx="14" class="bd-region {% if 'pecho' in grupos %}bd-active{% endif %}" />
+        <circle cx="60" cy="70" r="14" class="bd-region {% if 'hombros' in grupos %}bd-active{% endif %}" />
+        <circle cx="140" cy="70" r="14" class="bd-region {% if 'hombros' in grupos %}bd-active{% endif %}" />
+        <rect x="34" y="80" width="22" height="105" rx="11" class="bd-region {% if 'brazos' in grupos %}bd-active{% endif %}" />
+        <rect x="144" y="80" width="22" height="105" rx="11" class="bd-region {% if 'brazos' in grupos %}bd-active{% endif %}" />
+        <rect x="68" y="112" width="64" height="60" rx="10" class="bd-region {% if 'core' in grupos %}bd-active{% endif %}" />
+        <rect x="70" y="178" width="26" height="140" rx="12" class="bd-region {% if 'piernas' in grupos %}bd-active{% endif %}" />
+        <rect x="104" y="178" width="26" height="140" rx="12" class="bd-region {% if 'piernas' in grupos %}bd-active{% endif %}" />
+    </svg>
+    <div class="body-diagram-legend">
+        <div class="text-muted small mb-1">Músculos trabajados</div>
+        <div class="d-flex flex-wrap gap-1">
+            {% for valor, label in grupo_choices %}
+                {% if valor in grupos %}
+                    <span class="badge bd-badge-active">{{ label }}</span>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</div>

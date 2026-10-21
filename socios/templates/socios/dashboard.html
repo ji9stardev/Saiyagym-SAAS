@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% load socios_extras %}
+{% block title %}Dashboard - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .dash-date::first-letter { text-transform: uppercase; }
+    .dash { display: flex; flex-direction: column; gap: 1.5rem; }
+    .dash-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.5rem; }
+    .dash-panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; margin-bottom: 1rem; }
+    .dash-title { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .dash-link { font-size: .85rem; font-weight: 600; text-decoration: none; }
+    .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+
+    .attn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
+    .attn-tile { display: flex; align-items: center; gap: .9rem; min-height: 64px; padding: .75rem .9rem; border-radius: 12px; background: var(--surface-2); color: var(--text); text-decoration: none; border: 1px solid transparent; transition: border-color .15s ease; }
+    .attn-tile:hover { color: var(--text); border-color: var(--border-strong); }
+    .attn-num { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; min-width: 1.75rem; line-height: 1; }
+    .attn-label { flex: 1; font-size: .9rem; line-height: 1.35; }
+    .attn-ok { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .95rem; }
+    .attn-ok i { color: var(--success); font-size: 1.2rem; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem; }
+    .kpi-label { font-size: .85rem; color: var(--muted); }
+    .kpi-value { font-family: var(--font-display); font-size: 2.1rem; font-weight: 600; line-height: 1.2; margin-top: .25rem; font-variant-numeric: tabular-nums; }
+    .kpi-hint { font-size: .85rem; color: var(--muted-2); }
+    .kpi-hint.up { color: var(--success); }
+    .kpi-hint.down { color: var(--danger); }
+    .kpi-hint.warn { color: var(--warning); }
+
+    .bars { display: flex; align-items: flex-end; gap: .9rem; height: 220px; padding-top: .5rem; border-bottom: 1px solid var(--border); }
+    .bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .35rem; height: 100%; }
+    .bar-val { font-size: .7rem; color: var(--muted); white-space: nowrap; }
+    .bar { width: 100%; max-width: 44px; border-radius: 8px 8px 2px 2px; background: var(--border-strong); }
+    .bar.actual { background: var(--primary); }
+    .bar-labels { display: flex; gap: .9rem; margin-top: .5rem; }
+    .bar-labels span { flex: 1; min-width: 0; text-align: center; font-size: .75rem; color: var(--muted); text-transform: capitalize; }
+
+    .row-link { display: flex; align-items: center; gap: .75rem; min-height: 52px; padding: .35rem .5rem; border-radius: 10px; color: var(--text); text-decoration: none; }
+    .row-link:hover { color: var(--text); background: var(--surface-2); }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+    .pill-warn { background: rgba(251,191,36,.12); color: var(--warning); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dash">
+    <div class="page-header d-flex justify-content-between align-items-end flex-wrap gap-3 mb-0">
+        <div>
+            <div class="text-muted small dash-date">{% now "l j \d\e F" %}</div>
+            <h3>Hola, {{ user.nombre }}</h3>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'socio_create' %}" class="btn btn-outline-secondary"><i class="bi bi-person-plus me-1"></i>Nuevo socio</a>
+            <a href="{% url 'pago_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Registrar pago</a>
+        </div>
+    </div>
+
+    <section class="dash-panel" aria-labelledby="atencion">
+        <div class="dash-panel-head mb-3">
+            <h2 class="dash-title" id="atencion">Requiere tu atención</h2>
+        </div>
+        {% with n_comprobantes=comprobantes_por_revisar|length %}
+        {% if n_comprobantes or pagos_atrasados or pedidos_pendientes or contrataciones_pendientes %}
+            <div class="attn-grid">
+                {% if n_comprobantes %}
+                    <a href="{% url 'pagos_pendientes' %}" class="attn-tile">
+                        <span class="attn-num" style="color: var(--primary);">{{ n_comprobantes }}</span>
+                        <span class="attn-label">Comprobante{{ n_comprobantes|pluralize }} de transferencia por revisar</span>
+                        <i class="bi bi-chevron-right text-muted"></i>
+                    </a>
+                {% endif %}
+                {% if pagos_atrasados %}
+                    <a href="{% url 'pago_list' %}?estado=atrasado" class="attn-tile">
+                        <span class="attn-num" style="color: var(--danger);">{{ pagos_atrasados }}</span>
+                        <span class="attn-label">Pago{{ pagos_atrasados|pluralize }} atrasado{{ pagos_atrasados|pluralize }}</span>
+                        <i class="bi bi-chevron-right text-muted"></i>
+                    </a>
+                {% endif %}
+                {% if pedidos_pendientes %}
+                    <a href="{% url 'pedido_list' %}" class="attn-tile">
+                        <span class="attn-num" style="color: var(--warning);">{{ pedidos_pendientes }}</span>
+                        <span class="attn-label">Pedido{{ pedidos_pendientes|pluralize }} de la tienda sin entregar</span>
+                        <i class="bi bi-chevron-right text-muted"></i>
+                    </a>
+                {% endif %}
+                {% if contrataciones_pendientes %}
+                    <a href="{% url 'contratacion_list' %}" class="attn-tile">
+                        <span class="attn-num" style="color: var(--warning);">{{ contrataciones_pendientes }}</span>
+                        <span class="attn-label">Solicitud{{ contrataciones_pendientes|pluralize:"es" }} de servicio sin confirmar</span>
+                        <i class="bi bi-chevron-right text-muted"></i>
+                    </a>
+                {% endif %}
+            </div>
+        {% else %}
+            <div class="attn-ok"><i class="bi bi-check2-circle"></i>Todo al día. No hay pagos, pedidos ni solicitudes esperando.</div>
+        {% endif %}
+        {% endwith %}
+    </section>
+
+    <section class="kpi-grid" aria-label="Indicadores">
+        <div class="kpi">
+            <div class="kpi-label">Socios activos</div>
+            <div class="kpi-value">{{ socios_activos }}</div>
+            <div class="kpi-hint">de {{ total_socios }} registrados</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Ingresos del mes</div>
+            <div class="kpi-value">${{ ingresos_mes|clp }}</div>
+            {% if variacion_ingresos is None %}
+                <div class="kpi-hint">sin datos del mes anterior</div>
+            {% elif variacion_ingresos >= 0 %}
+                <div class="kpi-hint up">+{{ variacion_ingresos }}% vs. mes anterior</div>
+            {% else %}
+                <div class="kpi-hint down">{{ variacion_ingresos }}% vs. mes anterior</div>
+            {% endif %}
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Socios nuevos</div>
+            <div class="kpi-value">{{ socios_nuevos_mes }}</div>
+            <div class="kpi-hint">este mes</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Vencen en 7 días</div>
+            <div class="kpi-value">{{ membresias_por_vencer|length }}</div>
+            <div class="kpi-hint {% if membresias_por_vencer %}warn{% endif %}">{% if membresias_por_vencer %}avísales para renovar{% else %}ninguna por ahora{% endif %}</div>
+        </div>
+    </section>
+
+    <div class="dash-grid">
+        <section class="dash-panel">
+            <div class="dash-panel-head">
+                <h2 class="dash-title">Ingresos</h2>
+                <span class="text-muted small">Últimos 6 meses</span>
+            </div>
+            <div class="bars" role="img" aria-label="Ingresos de los últimos 6 meses: {% for b in barras_ingresos %}{{ b.mes }} ${{ b.total|clp }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                {% for b in barras_ingresos %}
+                    <div class="bar-col">
+                        <span class="bar-val">${{ b.total|clp }}</span>
+                        <div class="bar {% if b.actual %}actual{% endif %}" style="height: {{ b.alto }}%;"></div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="bar-labels" aria-hidden="true">
+                {% for b in barras_ingresos %}<span>{{ b.mes }}</span>{% endfor %}
+            </div>
+        </section>
+
+        <section class="dash-panel">
+            <div class="dash-panel-head">
+                <h2 class="dash-title">Vencen esta semana</h2>
+                <a href="{% url 'socio_list' %}" class="dash-link">Ver socios</a>
+            </div>
+            <div style="max-height: 300px; overflow-y: auto;">
+                {% for m in membresias_por_vencer %}
+                    <a href="{% url 'socio_detail' m.usuario_id %}" class="row-link">
+                        <span class="avatar-sm m-0">{{ m.usuario|initials }}</span>
+                        <span class="flex-grow-1 overflow-hidden">
+                            <span class="d-block fw-semibold text-truncate">{{ m.usuario.nombre }} {{ m.usuario.apellido }}</span>
+                            <span class="d-block small text-muted text-truncate">{{ m.plan }}</span>
+                        </span>
+                        <span class="pill pill-warn">{{ m.fecha_fin|date:"j M" }}</span>
+                    </a>
+                {% empty %}
+                    {% include "socios/_empty_state.html" with icon="bi-check2-circle" text="No hay membresías por vencer esta semana." %}
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+
+    <section class="dash-panel">
+        <div class="dash-panel-head">
+            <h2 class="dash-title">Últimos pagos</h2>
+            <a href="{% url 'pago_list' %}" class="dash-link">Ver todos</a>
+        </div>
+        {% if ultimos_pagos %}
+            <div class="table-responsive">
+                <table class="table mb-0" style="min-width: 620px;">
+                    <thead>
+                        <tr>
+                            <th>Socio</th>
+                            <th>Período</th>
+                            <th>Método</th>
+                            <th class="text-end">Monto</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in ultimos_pagos %}
+                            <tr>
+                                <td class="fw-semibold">{{ p.membresia.usuario.nombre }} {{ p.membresia.usuario.apellido }}</td>
+                                <td class="text-muted">{{ p.periodo }}</td>
+                                <td class="text-muted">{{ p.get_metodo_pago_display|default:"—" }}</td>
+                                <td class="text-end" style="font-variant-numeric: tabular-nums;">${{ p.monto|clp }}</td>
+                                <td><span class="badge bg-{{ p.estado|estado_color }}">{{ p.get_estado_display }}</span></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {% include "socios/_empty_state.html" with icon="bi-receipt" text="Sin pagos registrados." %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

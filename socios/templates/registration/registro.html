@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+{% load socios_extras %}
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regístrate - {{ config_sitio.nombre_gimnasio|default:"SAIYAGYM" }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#08080a;--surface:#121216;--primary:#ff5e00;--primary-dark:#cc4400;
+  --glow:rgba(255,94,0,.35);--text:#ffffff;--muted:#9ea0a8;
+  --border:rgba(255,255,255,.08);--input-bg:#18181d;--input-border:rgba(255,255,255,.12);
+  --font-head:'Oswald',sans-serif;--font-body:'Inter',sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{overflow-x:hidden;}
+body{
+  margin:0;min-height:100vh;
+  background:radial-gradient(circle at 15% 15%,rgba(255,94,0,.16),transparent 45%),var(--bg);
+  color:var(--text);font-family:var(--font-body);padding:2.5rem 0;
+}
+a{color:var(--primary);text-decoration:none;}
+h1,h2,h3,h5{font-family:var(--font-head);text-transform:uppercase;letter-spacing:.02em;margin:0;}
+.wrap{width:100%;max-width:980px;margin:0 auto;padding:0 1.5rem;}
+.brand{display:flex;align-items:center;gap:.6rem;font-family:var(--font-head);font-weight:700;font-size:1.1rem;color:#fff;margin-bottom:1.6rem;}
+.brand-mark{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--primary),var(--primary-dark));display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.brand-logo-img{height:42px;width:auto;border-radius:8px;}
+
+.stepper{position:relative;margin-bottom:2.2rem;max-width:420px;}
+.stepper-track{position:absolute;top:16px;left:16px;right:16px;height:2px;background:rgba(255,255,255,.12);}
+.stepper-fill{position:absolute;top:0;left:0;height:100%;background:var(--primary);transition:width .3s ease;}
+.stepper-row{display:flex;justify-content:space-between;position:relative;}
+.step-node{display:flex;flex-direction:column;align-items:center;gap:.4rem;}
+.step-num{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;background:var(--surface);border:1.5px solid rgba(255,255,255,.16);color:var(--muted);}
+.step-node.active .step-num{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 0 0 4px rgba(255,94,0,.18);}
+.step-node.done .step-num{background:rgba(255,94,0,.18);border-color:var(--primary);color:var(--primary);}
+.step-node .step-label{font-size:.72rem;font-weight:600;color:var(--muted);white-space:nowrap;}
+.step-node.active .step-label{color:#fff;}
+
+.grid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:1.6rem;align-items:start;}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr);}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:2rem;min-width:0;}
+.summary-side{background:linear-gradient(165deg,#000,var(--primary-dark));border:none;color:#fff;}
+.summary-eyebrow{text-transform:uppercase;font-size:.75rem;letter-spacing:.1em;opacity:.8;font-weight:700;margin-bottom:.5rem;}
+.summary-side h2{font-size:1rem;margin-bottom:1.1rem;}
+.plan-name{font-size:1.3rem;font-weight:700;margin-bottom:.3rem;}
+.plan-price{font-family:var(--font-head);font-size:2.3rem;font-weight:700;}
+.plan-duration{opacity:.8;font-size:.88rem;margin-top:.2rem;}
+.divider{border:none;border-top:1px solid rgba(255,255,255,.18);margin:1.5rem 0;}
+.pay-badges{display:flex;flex-wrap:wrap;gap:.6rem;}
+.pay-badge{display:flex;align-items:center;gap:.4rem;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:.4rem .8rem;font-size:.76rem;font-weight:600;}
+.pay-badge svg{width:15px;height:15px;}
+
+.form-title{font-size:1.05rem;margin-bottom:1.4rem;color:#fff;}
+.alert{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#fca5a5;padding:.7rem 1rem;border-radius:10px;font-size:.85rem;margin-bottom:1.2rem;}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem;}
+@media (max-width:480px){.fields{grid-template-columns:1fr;}}
+.field{margin-bottom:0;}
+.field.full{grid-column:1/-1;}
+.field label{display:block;font-size:.82rem;font-weight:600;margin-bottom:.4rem;color:#cbd5e1;}
+.form-control{
+  width:100%;background:var(--input-bg);border:1px solid var(--input-border);border-radius:10px;
+  padding:.75rem .9rem;color:#fff;font-family:var(--font-body);font-size:.95rem;
+}
+.form-control:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(255,94,0,.2);}
+.form-text{font-size:.76rem;color:var(--muted);margin-top:.35rem;}
+.field-error{font-size:.78rem;color:#fca5a5;margin-top:.35rem;}
+.btn-primary{
+  width:100%;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--primary);color:#fff;font-weight:600;font-size:.95rem;
+  border:none;border-radius:10px;padding:.85rem 1.4rem;cursor:pointer;margin-top:1.6rem;
+  transition:background-color .18s ease,transform .18s ease;box-shadow:0 8px 22px -8px var(--glow);
+}
+.btn-primary:hover{background:var(--primary-dark);transform:translateY(-1px);}
+.foot-note{font-size:.85rem;color:var(--muted);margin-top:1.1rem;text-align:center;}
+.foot-note a{font-weight:600;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a href="{% url 'inicio' %}" class="brand">
+    {% if config_sitio.logo %}
+      <img src="{{ config_sitio.logo.url }}" alt="{{ config_sitio.nombre_gimnasio|default:'SAIYAGYM' }}" class="brand-logo-img">
+    {% else %}
+      <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" style="width:20px;height:20px;color:#fff;"><path d="M3 12h4l2-7 4 14 2-7h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      {{ config_sitio.nombre_gimnasio|default:"SAIYAGYM" }}
+    {% endif %}
+  </a>
+
+  <div class="stepper">
+    <div class="stepper-track"><div class="stepper-fill" style="width:0%;"></div></div>
+    <div class="stepper-row">
+      <div class="step-node active"><span class="step-num">1</span><span class="step-label">Datos</span></div>
+      <div class="step-node"><span class="step-num">2</span><span class="step-label">Contraseña</span></div>
+      <div class="step-node"><span class="step-num">3</span><span class="step-label">Pago</span></div>
+    </div>
+  </div>
+
+  {% if not plan %}
+    <div class="card">
+      <div class="alert" style="margin:0;">No encontramos ese plan. <a href="{% url 'inicio' %}#planes">Vuelve a elegir un plan</a>.</div>
+    </div>
+  {% else %}
+    <div class="grid">
+      <div class="card summary-side">
+        <div class="summary-eyebrow">Tu membresía</div>
+        <h2>SAIYAGYM</h2>
+        <div class="plan-name">{{ plan.nombre }}</div>
+        <div class="plan-price">${{ plan.precio|clp }}</div>
+        <div class="plan-duration">Duración: {{ plan.duracion_meses }} mes{{ plan.duracion_meses|pluralize:"es" }}</div>
+        <hr class="divider">
+        <p style="font-size:.85rem;opacity:.85;margin:0 0 1rem;">Después de crear tu cuenta eliges cómo pagar.</p>
+        <div class="pay-badges">
+          <span class="pay-badge"><svg viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="20" height="13" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M2 10h20" stroke="currentColor" stroke-width="1.6"/></svg>Tarjeta</span>
+          <span class="pay-badge"><svg viewBox="0 0 24 24" fill="none"><path d="M3 10l9-6 9 6M4 10v9M20 10v9M8 10v9M16 10v9M2 21h20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Transferencia</span>
+          <span class="pay-badge"><svg viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="20" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.6"/></svg>Efectivo</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h5 class="form-title">Paso 1: Tus datos</h5>
+        {% if form.non_field_errors %}<div class="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <form method="post" novalidate id="registroForm">
+          {% csrf_token %}
+          <input type="hidden" name="plan" value="{{ plan.pk }}">
+          <div class="fields">
+            {% for field in form %}
+              <div class="field {% if field.name == 'email' %}full{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+              </div>
+            {% endfor %}
+          </div>
+          <button type="submit" class="btn-primary">Continuar a contraseña</button>
+        </form>
+        <p class="foot-note">¿Ya tienes cuenta? <a href="{% url 'login' %}">Inicia sesión</a>.</p>
+      </div>
+    </div>
+  {% endif %}
+</div>
+<script>
+(function () {
+  var rutField = document.getElementById('id_rut');
+  if (!rutField) return;
+
+  function cleanRut(v) { return (v || '').replace(/[^0-9kK]/g, '').toUpperCase(); }
+
+  function formatDisplay(v) {
+    var clean = cleanRut(v);
+    if (!clean) return '';
+    var dv = clean.slice(-1), body = clean.slice(0, -1);
+    if (!body) return dv;
+    var out = '', count = 0;
+    for (var i = body.length - 1; i >= 0; i--) {
+      out = body[i] + out;
+      count++;
+      if (count % 3 === 0 && i !== 0) out = '.' + out;
+    }
+    return out + '-' + dv;
+  }
+
+  function toPlain(v) {
+    var clean = cleanRut(v);
+    if (!clean) return '';
+    var dv = clean.slice(-1), body = clean.slice(0, -1);
+    return body ? body + '-' + dv : dv;
+  }
+
+  rutField.addEventListener('input', function () {
+    rutField.value = formatDisplay(rutField.value);
+  });
+  if (rutField.value) rutField.value = formatDisplay(rutField.value);
+
+  var form = document.getElementById('registroForm');
+  if (form) {
+    form.addEventListener('submit', function () {
+      rutField.value = toPlain(rutField.value);
+    });
+  }
+})();
+</script>
+</body>
+</html>

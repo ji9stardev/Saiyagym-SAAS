@@ -1,0 +1,115 @@
+{% load socios_extras %}
+{% with url_name=request.resolver_match.url_name %}
+<a href="{% url 'dashboard' %}" class="brand text-decoration-none mb-3 px-2 d-flex align-items-center gap-2">
+    {% if config_sitio.logo %}
+        <img src="{{ config_sitio.logo.url }}" alt="{{ config_sitio.nombre_gimnasio|default:'Gimnasio' }}" style="height: 40px; width: auto;">
+    {% else %}
+        <span class="brand-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+        <span class="text-truncate">{{ config_sitio.nombre_gimnasio|default:"Gimnasio" }}</span>
+    {% endif %}
+    <span class="brand-tag">ADMIN</span>
+</a>
+<ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del administrador">
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}>
+            <i class="bi bi-grid-1x2"></i>Dashboard
+        </a>
+    </li>
+
+    <li class="nav-section-label">Gestión</li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'socio' in url_name %}active{% endif %}" href="{% url 'socio_list' %}">
+            <i class="bi bi-people"></i>Socios
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'personal' in url_name %}active{% endif %}" href="{% url 'personal_list' %}">
+            <i class="bi bi-person-badge"></i>Personal
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'plan' in url_name %}active{% endif %}" href="{% url 'plan_list' %}">
+            <i class="bi bi-card-checklist"></i>Membresías
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'pago_list' or url_name == 'pago_update' or url_name == 'pago_create' %}active{% endif %}" href="{% url 'pago_list' %}">
+            <i class="bi bi-cash-coin"></i>Pagos
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'pagos_pendientes' %}active{% endif %}" href="{% url 'pagos_pendientes' %}">
+            <i class="bi bi-inbox"></i>Pagos pendientes
+            {% if pagos_pendientes_nav %}<span class="nav-badge">{{ pagos_pendientes_nav }}</span>{% endif %}
+        </a>
+    </li>
+
+    <li class="nav-section-label">Contenido para socios</li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'ejercicio' in url_name or 'rutina' in url_name %}active{% endif %}" href="{% url 'ejercicio_list' %}">
+            <i class="bi bi-lightning-charge"></i>Rutinas
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'producto' in url_name or 'pedido' in url_name %}active{% endif %}" href="{% url 'producto_list' %}">
+            <i class="bi bi-shop"></i>Tienda
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'servicio_' in url_name or 'contratacion' in url_name %}active{% endif %}" href="{% url 'servicio_list' %}">
+            <i class="bi bi-heart-pulse"></i>Servicios
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'consejo' in url_name %}active{% endif %}" href="{% url 'consejo_list' %}">
+            <i class="bi bi-lightbulb"></i>Consejos
+        </a>
+    </li>
+
+    <li class="nav-section-label">Sitio web</li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'galeria' in url_name %}active{% endif %}" href="{% url 'galeria_list' %}">
+            <i class="bi bi-images"></i>Galería
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if 'equipo' in url_name %}active{% endif %}" href="{% url 'equipo_list' %}">
+            <i class="bi bi-person-vcard"></i>Equipo
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'configuracion_sitio' %}active{% endif %}" href="{% url 'configuracion_sitio' %}">
+            <i class="bi bi-globe"></i>Configuración del sitio
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" href="/admin/" target="_blank" rel="noopener">
+            <i class="bi bi-gear"></i>Administración Django
+        </a>
+    </li>
+</ul>
+<div class="mt-4 d-flex flex-column gap-2">
+    <div class="view-as-label">Ver como</div>
+    <div class="view-switch">
+        <a href="{% url 'mi_cuenta' %}" class="view-switch-btn">Socio</a>
+        <a href="{% url 'panel_kinesiologo' %}" class="view-switch-btn">Kine</a>
+        <a href="{% url 'panel_nutricionista' %}" class="view-switch-btn">Nutri</a>
+    </div>
+    {% if user.is_authenticated %}
+        <div class="sidebar-user d-flex align-items-center gap-2 mt-1">
+            <span class="avatar-circle">{{ user|initials }}</span>
+            <div class="flex-grow-1 overflow-hidden">
+                <div class="text-white small fw-semibold text-truncate">{{ user.nombre }} {{ user.apellido }}</div>
+                <div class="small text-truncate" style="color: var(--muted);">{{ user.get_rol_display }}</div>
+            </div>
+            <a href="{% url 'cambiar_contrasena' %}" class="btn btn-icon" aria-label="Cambiar contraseña" title="Cambiar contraseña"><i class="bi bi-key"></i></a>
+            <form method="post" action="{% url 'logout' %}" data-no-loading>
+                {% csrf_token %}
+                <button type="submit" class="btn btn-icon" aria-label="Cerrar sesión" title="Cerrar sesión">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </form>
+        </div>
+    {% endif %}
+</div>
+{% endwith %}

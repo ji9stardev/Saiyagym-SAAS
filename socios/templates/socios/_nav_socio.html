@@ -1,0 +1,97 @@
+{% load socios_extras %}
+{% with url_name=request.resolver_match.url_name %}
+<a href="{% url 'mi_cuenta' %}" class="brand text-decoration-none mb-3 px-2 d-flex align-items-center gap-2">
+    {% if config_sitio.logo %}
+        <img src="{{ config_sitio.logo.url }}" alt="{{ config_sitio.nombre_gimnasio|default:'Gimnasio' }}" style="height: 40px; width: auto;">
+    {% else %}
+        <span class="brand-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+        <span class="text-truncate">{{ config_sitio.nombre_gimnasio|default:"Gimnasio" }}</span>
+    {% endif %}
+</a>
+<ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del socio">
+    <li class="nav-section-label pt-2">Mi entrenamiento</li>
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'mi_cuenta' %}active{% endif %}" href="{% url 'mi_cuenta' %}" {% if url_name == 'mi_cuenta' %}aria-current="page"{% endif %}>
+            <i class="bi bi-house-door"></i>Inicio
+        </a>
+    </li>
+    {% if user.rol == 'socio' and not puede_acceder_socio %}
+        <li class="nav-item">
+            <a class="nav-link nav-link-locked" href="{% url 'mis_rutinas' %}" title="Paga tu plan para desbloquear esta sección">
+                <i class="bi bi-lock-fill"></i>Mis rutinas
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link nav-link-locked" href="{% url 'historial_entrenamientos' %}" title="Paga tu plan para desbloquear esta sección">
+                <i class="bi bi-lock-fill"></i>Mi progreso
+            </a>
+        </li>
+    {% else %}
+        <li class="nav-item">
+            <a class="nav-link {% if 'rutina' in url_name or url_name == 'entrenamiento_activo' %}active{% endif %}" href="{% url 'mis_rutinas' %}">
+                <i class="bi bi-lightning-charge"></i>Mis rutinas
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if url_name == 'historial_entrenamientos' or url_name == 'detalle_entrenamiento' %}active{% endif %}" href="{% url 'historial_entrenamientos' %}">
+                <i class="bi bi-graph-up-arrow"></i>Mi progreso
+            </a>
+        </li>
+    {% endif %}
+
+    <li class="nav-section-label">Servicios</li>
+    {% if user.rol == 'socio' and not puede_acceder_socio %}
+        <li class="nav-item">
+            <a class="nav-link nav-link-locked" href="{% url 'servicios' %}" title="Paga tu plan para desbloquear esta sección">
+                <i class="bi bi-lock-fill"></i>Kine y nutrición
+            </a>
+        </li>
+    {% else %}
+        <li class="nav-item">
+            <a class="nav-link {% if url_name == 'servicios' or 'pago_kine' in url_name %}active{% endif %}" href="{% url 'servicios' %}">
+                <i class="bi bi-heart-pulse"></i>Kine y nutrición
+            </a>
+        </li>
+    {% endif %}
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'mi_plan_nutricional' %}active{% endif %}" href="{% url 'mi_plan_nutricional' %}">
+            <i class="bi bi-egg-fried"></i>Mi plan nutricional
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'tienda' %}active{% endif %}" href="{% url 'tienda' %}">
+            <i class="bi bi-bag"></i>Tienda
+        </a>
+    </li>
+
+    {% if user.rol == 'socio' %}
+        <li class="nav-section-label">Cuenta</li>
+        <li class="nav-item">
+            <button type="button" class="nav-link w-100 border-0 bg-transparent text-start" data-bs-toggle="modal" data-bs-target="#qrModal">
+                <i class="bi bi-qr-code"></i>Mi pase QR
+            </button>
+        </li>
+    {% endif %}
+</ul>
+<div class="mt-4 d-flex flex-column gap-2">
+    {% if user.rol == 'admin' or user.is_staff %}
+        <a href="{% url 'dashboard' %}" class="view-switch-btn"><i class="bi bi-arrow-left me-1"></i>Volver al panel admin</a>
+    {% endif %}
+    {% if user.is_authenticated %}
+        <div class="sidebar-user d-flex align-items-center gap-2">
+            <span class="avatar-circle">{{ user|initials }}</span>
+            <div class="flex-grow-1 overflow-hidden">
+                <div class="text-white small fw-semibold text-truncate">{{ user.nombre }} {{ user.apellido }}</div>
+                <div class="small text-truncate" style="color: var(--muted);">{{ user.get_rol_display }}</div>
+            </div>
+            <a href="{% url 'cambiar_contrasena' %}" class="btn btn-icon" aria-label="Cambiar contraseña" title="Cambiar contraseña"><i class="bi bi-key"></i></a>
+            <form method="post" action="{% url 'logout' %}" data-no-loading>
+                {% csrf_token %}
+                <button type="submit" class="btn btn-icon" aria-label="Cerrar sesión" title="Cerrar sesión">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </form>
+        </div>
+    {% endif %}
+</div>
+{% endwith %}

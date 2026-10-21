@@ -1,0 +1,50 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Pagar por transferencia - Gimnasio{% endblock %}
+{% block content %}
+<div class="mb-4 pt-2">
+    <h3 class="fw-bold mb-0">Pagar por transferencia</h3>
+    <div class="text-muted">
+        {{ pago.membresia.plan.nombre }} · <span class="fw-semibold text-white">${{ pago.monto|clp }}</span>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">Datos para transferir</div>
+    <div class="card-body">
+        {% if configuracion.numero_cuenta %}
+            <dl class="row mb-0">
+                {% if configuracion.banco %}<dt class="col-sm-4">Banco</dt><dd class="col-sm-8">{{ configuracion.banco }}</dd>{% endif %}
+                {% if configuracion.tipo_cuenta %}<dt class="col-sm-4">Tipo de cuenta</dt><dd class="col-sm-8">{{ configuracion.tipo_cuenta }}</dd>{% endif %}
+                <dt class="col-sm-4">N.º de cuenta</dt><dd class="col-sm-8">{{ configuracion.numero_cuenta }}</dd>
+                {% if configuracion.titular_cuenta %}<dt class="col-sm-4">Titular</dt><dd class="col-sm-8">{{ configuracion.titular_cuenta }}</dd>{% endif %}
+                {% if configuracion.rut_titular %}<dt class="col-sm-4">RUT titular</dt><dd class="col-sm-8">{{ configuracion.rut_titular }}</dd>{% endif %}
+                {% if configuracion.email_transferencia %}<dt class="col-sm-4">Email</dt><dd class="col-sm-8">{{ configuracion.email_transferencia }}</dd>{% endif %}
+                <dt class="col-sm-4">Monto</dt><dd class="col-sm-8 fw-bold">${{ pago.monto|clp }}</dd>
+            </dl>
+        {% else %}
+            {% include "socios/_empty_state.html" with icon="bi-bank" text="El gimnasio todavía no cargó sus datos bancarios. Contacta a tu coach para coordinar la transferencia." %}
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Sube tu comprobante</div>
+    <div class="card-body">
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% for field in form %}
+                <div class="mb-3">
+                    {{ field }}
+                    <div class="form-text">Imagen o PDF, hasta 5 MB.</div>
+                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary">Enviar comprobante</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
