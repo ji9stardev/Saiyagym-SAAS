@@ -354,6 +354,7 @@ class SesionKinesiologia(models.Model):
     )
     ejercicios_casa = models.TextField(blank=True, verbose_name="Ejercicios para la casa", help_text="Uno por línea.")
     proxima_cita = models.DateField(null=True, blank=True)
+    proxima_cita_hora = models.TimeField(null=True, blank=True)
     descontada = models.BooleanField(default=False, help_text="Si se descontó del pack de sesiones del paciente.")
 
     class Meta:
@@ -880,3 +881,56 @@ class NotaProfesional(models.Model):
 
     def __str__(self):
         return f"Consulta de {self.profesional} a {self.socio} ({self.fecha:%d/%m/%Y})"
+
+
+class Cita(models.Model):
+    """Un bloque en la agenda del kinesiólogo o la nutricionista: una cita con un
+    paciente o, si no tiene socio, una hora bloqueada (almuerzo, trámite, etc.)."""
+
+    class Estado(models.TextChoices):
+        AGENDADA = "agendada", "Agendada"
+        ATENDIDA = "atendida", "Atendida"
+        NO_ASISTIO = "no_asistio", "No asistió"
+        CANCELADA = "cancelada", "Cancelada"
+
+    profesional = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="citas_agenda")
+    socio = models.ForeignKey(
+        Usuario, on_delete=models.CASCADE, null=True, blank=True, related_name="citas",
+        help_text="Vacío si es una hora bloqueada.",
+    )
+    fecha = models.DateField()
+    hora = models.TimeField(null=True, blank=True, help_text="Vacía si se agendó solo el día.")
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.AGENDADA)
+    motivo = models.CharField(max_length=120, blank=True)
+    creada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["fecha", "hora", "id"]
+
+    def __str__(self):
+        quien = self.socio or "Bloqueo"
+        return f"{quien} con {self.profesional} el {self.fecha:%d/%m/%Y} {self.hora or ''}"
+
+    @property
+    def es_bloqueo(self):
+        return self.socio_id is None
+
+    @classmethod
+    def agendar(cls, profesional, socio, fecha, hora, motivo=""):
+        """Crea la cita si ese paciente no tiene ya una agendada ese día con este profesional;
+        si la tenía, le actualiza la hora."""
+        if not fecha:
+            return None
+        cita = cls.objects.filter(profesional=profesional, socio=socio, fecha=fecha, estado=cls.Estado.AGENDADA).first()
+        if cita:
+            if hora and cita.hora != hora:
+                cita.hora = hora
+                cita.save(update_fields=["hora"])
+            return cita
+        return cls.objects.create(profesional=profesional, socio=socio, fecha=fecha, hora=hora, motivo=motivo)
+
+    @classmethod
+    def marcar_atendida(cls, profesional, socio, fecha):
+        cls.objects.filter(
+            profesional=profesional, socio=socio, fecha=fecha, estado=cls.Estado.AGENDADA,
+        ).update(estado=cls.Estado.ATENDIDA)

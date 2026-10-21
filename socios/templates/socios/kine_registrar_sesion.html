@@ -133,9 +133,15 @@
                     <span class="text-muted">Pack de sesiones</span>
                     <strong>{% if saldo %}{{ saldo.sesiones_disponibles }} → {% if saldo.sesiones_disponibles %}{{ saldo.sesiones_disponibles|add:"-1" }}{% else %}0{% endif %}{% else %}Sin pack{% endif %}</strong>
                 </div>
-                <div>
-                    <label class="form-label" for="{{ form.proxima_cita.id_for_label }}">Próxima cita</label>
-                    {{ form.proxima_cita }}
+                <div class="row g-2">
+                    <div class="col-7">
+                        <label class="form-label" for="{{ form.proxima_cita.id_for_label }}">Próxima cita</label>
+                        {{ form.proxima_cita }}
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label" for="{{ form.proxima_cita_hora.id_for_label }}">Hora</label>
+                        {{ form.proxima_cita_hora }}
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-primary w-100">Guardar sesión</button>
                 <a href="{% url 'detalle_cliente_kinesiologo' socio.pk %}" class="btn btn-outline-secondary w-100">Cancelar</a>

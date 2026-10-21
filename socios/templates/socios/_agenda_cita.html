@@ -1,0 +1,21 @@
+{% load socios_extras %}{% if c.es_bloqueo %}
+<button type="button" class="ag-cita bloqueo" data-bloqueo="1" data-cita="{{ c.pk }}" data-nombre="{{ c.motivo|default:'Bloqueado' }}"
+        data-label="{{ c.fecha|date:'l j \d\e F' }}{% if c.hora %} · {{ c.hora|time:'H:i' }}{% endif %}">
+    <i class="bi bi-lock ic" aria-hidden="true"></i>
+    <span class="overflow-hidden"><span class="nm">{{ c.motivo|default:"Bloqueado" }}</span>{% if c.hora %}<span class="sb">{{ c.hora|time:"H:i" }}</span>{% endif %}</span>
+</button>
+{% else %}
+<button type="button" class="ag-cita {{ c.estado }}" data-cita="{{ c.pk }}" data-nombre="{{ c.socio.nombre }} {{ c.socio.apellido }}"
+        data-label="{{ c.fecha|date:'l j \d\e F' }}{% if c.hora %} · {{ c.hora|time:'H:i' }}{% else %} · sin hora{% endif %}"
+        data-motivo="{{ c.motivo }}" data-estado="{{ c.estado }}" data-estado-label="{{ c.get_estado_display }}"
+        data-ficha="{% url detalle_url_name c.socio_id %}"
+        {% if c.socio.telefono %}data-whatsapp="https://wa.me/{{ c.socio.telefono|whatsapp_numero }}?text={{ 'Hola '|add:c.socio.nombre|add:', te recuerdo tu cita del '|urlencode }}{{ c.fecha|date:'l j'|urlencode }}{% if c.hora %}{{ ' a las '|urlencode }}{{ c.hora|time:'H:i'|urlencode }}{% endif %}.{{ ' ¿Me confirmas?'|urlencode }}"{% endif %}
+        aria-label="{{ c.socio.nombre }} {{ c.socio.apellido }}{% if c.hora %}, {{ c.hora|time:'H:i' }}{% endif %}, {{ c.get_estado_display }}">
+    <span class="avatar-sm m-0 ic" aria-hidden="true">{{ c.socio|initials }}</span>
+    <span class="overflow-hidden flex-grow-1">
+        <span class="nm">{{ c.socio.nombre }} {{ c.socio.apellido }}</span>
+        <span class="sb">{% if c.hora %}{{ c.hora|time:"H:i" }}{% if c.motivo %} · {% endif %}{% endif %}{{ c.motivo }}</span>
+    </span>
+    <span class="badge-estado {{ c.estado }} ic">{{ c.get_estado_display }}</span>
+</button>
+{% endif %}

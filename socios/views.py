@@ -1,6 +1,6 @@
 import calendar
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import mercadopago
 from django.conf import settings
@@ -57,6 +57,7 @@ from .forms import (
     UsuarioPasswordResetForm,
 )
 from .models import (
+    Cita,
     ConfiguracionSitio,
     Consejo,
     ContratacionServicio,
@@ -1700,6 +1701,31 @@ class ProfesionalRequiredMixin(LoginRequiredMixin):
         return super().dispatch(request, *args, **kwargs)
 
 
+HORARIOS_AGENDA = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"]
+
+
+def _ocupados_agenda(profesional, desde, hasta):
+    """{"2026-10-21": ["09:00", ...]} con las horas ya tomadas por citas o bloqueos."""
+    ocupados = {}
+    for fecha, hora in Cita.objects.filter(
+        profesional=profesional, fecha__gte=desde, fecha__lte=hasta, hora__isnull=False,
+    ).exclude(estado=Cita.Estado.CANCELADA).values_list("fecha", "hora"):
+        ocupados.setdefault(fecha.isoformat(), []).append(hora.strftime("%H:%M"))
+    return ocupados
+
+
+def _pacientes_del_profesional(usuario, rol):
+    """Socios que atiende este profesional: con el servicio contratado, con pack de kine o ya atendidos."""
+    ids = set(
+        ContratacionServicio.objects.filter(servicio__rol_profesional=rol)
+        .exclude(estado=ContratacionServicio.Estado.CANCELADO).values_list("usuario_id", flat=True)
+    )
+    if rol == Usuario.Rol.KINESIOLOGO:
+        ids |= set(SaldoSesionesKinesiologia.objects.filter(kinesiologo=usuario).values_list("cliente_id", flat=True))
+    ids |= set(NotaProfesional.objects.filter(profesional=usuario).values_list("socio_id", flat=True))
+    return Usuario.objects.filter(pk__in=ids, rol=Usuario.Rol.SOCIO).order_by("nombre", "apellido")
+
+
 class PanelProfesionalView(ProfesionalRequiredMixin, TemplateView):
     template_name = "socios/panel_profesional.html"
     titulo = None
@@ -1723,11 +1749,12 @@ class PanelProfesionalView(ProfesionalRequiredMixin, TemplateView):
             saldos_kine = list(saldos_kine)
             clientes_ids |= {s.cliente_id for s in saldos_kine}
         consultas_qs = NotaProfesional.objects.filter(socio__in=clientes_ids)
-        proximas_citas = (
-            consultas_qs.filter(proxima_cita__gte=hoy)
-            .select_related("socio")
-            .order_by("proxima_cita")[:5]
-        )
+        proximas_citas = Cita.objects.filter(
+            profesional__rol=self.rol_requerido, socio__isnull=False, fecha__gte=hoy, estado=Cita.Estado.AGENDADA,
+        ).select_related("socio")
+        if self.request.user.rol == self.rol_requerido:
+            proximas_citas = proximas_citas.filter(profesional=self.request.user)
+        proximas_citas = list(proximas_citas[:5])
         pagos_por_aprobar = []
         if self.request.user.rol == Usuario.Rol.KINESIOLOGO:
             # Solo el propio kinesiólogo puede aprobar sus cobros; el admin en vista previa no ve botones.
@@ -1917,7 +1944,11 @@ class PanelNutricionistaView(PanelProfesionalView):
             filas.append({"socio": p, "eval": ev, "plan": plan, "proxima": proxima if proxima and proxima >= hoy else None,
                           "proxima_hora": nota.proxima_cita_hora if nota and proxima and proxima >= hoy else None})
 
-        consultas_hoy = notas.filter(proxima_cita=hoy).select_related("socio").order_by("proxima_cita_hora")
+        consultas_hoy = Cita.objects.filter(
+            profesional__rol=Usuario.Rol.NUTRICIONISTA, socio__isnull=False, fecha=hoy,
+        ).exclude(estado=Cita.Estado.CANCELADA).select_related("socio")
+        if es_nutri:
+            consultas_hoy = consultas_hoy.filter(profesional=usuario)
         inicio_mes = hoy.replace(day=1)
         evals_mes = EvaluacionNutricional.objects.filter(fecha__date__gte=inicio_mes)
         if es_nutri:
@@ -1978,8 +2009,6 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
                  "Pausas activas cada 1 hora", "Evitar cargas pesadas hasta el próximo control"]
     RECS_NUTRI = ["8 vasos de agua al día", "Proteína en cada comida principal",
                   "Evitar bebidas azucaradas", "Planificar las colaciones el día anterior"]
-    HORARIOS = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"]
-
     def _pestanas(self):
         pestanas = [("resumen", "Resumen"), ("consulta", "Registrar consulta"), ("historial", "Historial")]
         if self.rol_requerido == Usuario.Rol.NUTRICIONISTA:
@@ -2008,13 +2037,8 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
                 plan_form.initial.update({"kcal_meta": ultima_eval.kcal_meta, "proteinas_meta": ultima_eval.proteinas_g})
         series, resumen_seg = _seguimiento_nutricional(evaluaciones_nutri) if es_nutri else ([], [])
 
-        # Agenda del profesional: horarios ya tomados en los próximos 60 días, para marcarlos al agendar.
-        ocupados = {}
-        for fecha, hora in NotaProfesional.objects.filter(
-            profesional=request.user, proxima_cita__gte=hoy, proxima_cita__lte=hoy + timedelta(days=60),
-            proxima_cita_hora__isnull=False,
-        ).values_list("proxima_cita", "proxima_cita_hora"):
-            ocupados.setdefault(fecha.isoformat(), []).append(hora.strftime("%H:%M"))
+        # Horarios ya tomados (citas y bloqueos) en los próximos 60 días, para marcarlos al agendar.
+        ocupados = _ocupados_agenda(request.user, hoy, hoy + timedelta(days=60))
         dias_sugeridos = []
         dia = hoy
         while len(dias_sugeridos) < 6:
@@ -2034,7 +2058,7 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
             "plan_vigente": plan_vigente, "plan_tiempos": PlanNutricional.TIEMPOS,
             "panel_url_name": self.panel_url_name, "detalle_url_name": "detalle_cliente_" + self.rol_requerido,
             "tab": tab, "pestanas": self._pestanas(),
-            "horarios": self.HORARIOS, "dias_sugeridos": dias_sugeridos, "ocupados_json": json.dumps(ocupados),
+            "horarios": HORARIOS_AGENDA, "dias_sugeridos": dias_sugeridos, "ocupados_json": json.dumps(ocupados),
             "es_kine": self.rol_requerido == Usuario.Rol.KINESIOLOGO,
             "recs_sugeridas": self.RECS_KINE if self.rol_requerido == Usuario.Rol.KINESIOLOGO else self.RECS_NUTRI,
         }
@@ -2091,6 +2115,8 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
                     EvaluacionFisica.objects.create(
                         usuario=socio, profesional=request.user, **eval_form.cleaned_data,
                     )
+                Cita.marcar_atendida(request.user, socio, timezone.localdate())
+                Cita.agendar(request.user, socio, nota.proxima_cita, nota.proxima_cita_hora)
             messages.success(request, "Consulta guardada.")
             return self._volver(socio, "historial")
         return render(request, self.template_name, self._contexto(request, socio, "consulta", form=form, eval_form=eval_form))
@@ -2135,6 +2161,14 @@ class RegistrarSesionKineView(KinesiologoRequiredMixin, View):
                     ).update(sesiones_disponibles=F("sesiones_disponibles") - 1)
                 )
             sesion.save()
+            fecha_sesion = timezone.localtime(sesion.fecha).date()
+            if sesion.asistio:
+                Cita.marcar_atendida(request.user, socio, fecha_sesion)
+            else:
+                Cita.objects.filter(
+                    profesional=request.user, socio=socio, fecha=fecha_sesion, estado=Cita.Estado.AGENDADA,
+                ).update(estado=Cita.Estado.NO_ASISTIO)
+            Cita.agendar(request.user, socio, sesion.proxima_cita, sesion.proxima_cita_hora)
         if not sesion.asistio:
             messages.info(request, "Ausencia registrada. No se descontó del pack.")
         elif sesion.descontada:
@@ -2424,3 +2458,149 @@ class ConfiguracionSitioUpdateView(AdminRequiredMixin, UpdateView):
     def form_valid(self, form):
         messages.success(self.request, "Configuración del sitio actualizada.")
         return super().form_valid(form)
+
+
+class AgendaProfesionalView(ProfesionalRequiredMixin, View):
+    """Agenda semanal (lunes a sábado) del kinesiólogo o la nutricionista: citas con
+    pacientes, horas bloqueadas y horas libres. Desde aquí se agenda, se bloquea una
+    hora y se marca si el paciente vino, no vino o canceló."""
+
+    template_name = "socios/agenda_profesional.html"
+    ESTADOS_EDITABLES = (Cita.Estado.ATENDIDA, Cita.Estado.NO_ASISTIO, Cita.Estado.CANCELADA, Cita.Estado.AGENDADA)
+
+    def _profesional(self, request):
+        if request.user.rol == self.rol_requerido:
+            return request.user
+        # Admin en vista previa: ve la agenda del profesional elegido (o del primero), sin poder editarla.
+        profesionales = Usuario.objects.filter(rol=self.rol_requerido, activo=True).order_by("nombre")
+        elegido = profesionales.filter(pk=request.GET.get("pro") or 0).first()
+        return elegido or profesionales.first()
+
+    def _lunes(self, request):
+        hoy = timezone.localdate()
+        try:
+            base = date.fromisoformat(request.GET.get("semana", ""))
+        except ValueError:
+            base = hoy
+        return base - timedelta(days=base.weekday())
+
+    def _url(self, lunes, dia=None):
+        url = reverse(f"agenda_{self.rol_requerido}") + f"?semana={lunes.isoformat()}"
+        return url + (f"&dia={dia.isoformat()}" if dia else "")
+
+    def get(self, request):
+        hoy = timezone.localdate()
+        ahora = timezone.localtime().time()
+        lunes = self._lunes(request)
+        dias = [lunes + timedelta(days=i) for i in range(6)]
+        try:
+            dia_activo = date.fromisoformat(request.GET.get("dia", ""))
+        except ValueError:
+            dia_activo = None
+        if dia_activo not in dias:
+            dia_activo = hoy if hoy in dias else dias[0]
+
+        profesional = self._profesional(request)
+        citas = list(
+            Cita.objects.filter(profesional=profesional, fecha__gte=dias[0], fecha__lte=dias[-1])
+            .exclude(estado=Cita.Estado.CANCELADA).select_related("socio")
+        ) if profesional else []
+
+        por_celda, extras = {}, {}
+        for c in citas:
+            clave = c.hora.strftime("%H:00") if c.hora else None
+            if clave in HORARIOS_AGENDA:
+                por_celda.setdefault((c.fecha, clave), []).append(c)
+            else:
+                extras.setdefault(c.fecha, []).append(c)
+
+        columnas = []
+        for d in dias:
+            celdas = []
+            for h in HORARIOS_AGENDA:
+                hora_celda = datetime.strptime(h, "%H:%M").time()
+                items = por_celda.get((d, h), [])
+                pasada = d < hoy or (d == hoy and hora_celda.hour < ahora.hour)
+                celdas.append({"hora": h, "citas": items, "pasada": pasada})
+            del_dia = [c for c in citas if c.fecha == d and not c.es_bloqueo]
+            columnas.append({
+                "fecha": d, "celdas": celdas, "extras": extras.get(d, []), "es_hoy": d == hoy,
+                "activo": d == dia_activo, "total": len(del_dia),
+                "pendientes": sum(1 for c in del_dia if c.estado == Cita.Estado.AGENDADA),
+            })
+
+        semana_citas = [c for c in citas if not c.es_bloqueo]
+        es_dueno = profesional is not None and profesional == request.user
+        return render(request, self.template_name, {
+            "profesional": profesional, "es_dueno": es_dueno,
+            "profesionales": [] if es_dueno else Usuario.objects.filter(rol=self.rol_requerido, activo=True).order_by("nombre"),
+            "columnas": columnas, "horarios": HORARIOS_AGENDA, "hoy": hoy, "lunes": lunes,
+            "semana_anterior": self._url(lunes - timedelta(days=7)),
+            "semana_siguiente": self._url(lunes + timedelta(days=7)),
+            "semana_actual": self._url(hoy - timedelta(days=hoy.weekday()), hoy),
+            "es_semana_actual": lunes <= hoy <= lunes + timedelta(days=6),
+            "pacientes": _pacientes_del_profesional(profesional, self.rol_requerido) if es_dueno else [],
+            "detalle_url_name": f"detalle_cliente_{self.rol_requerido}",
+            "resumen": {
+                "citas": len(semana_citas),
+                "atendidas": sum(1 for c in semana_citas if c.estado == Cita.Estado.ATENDIDA),
+                "no_asistio": sum(1 for c in semana_citas if c.estado == Cita.Estado.NO_ASISTIO),
+                "libres": sum(1 for col in columnas for c in col["celdas"] if not c["citas"] and not c["pasada"]),
+            },
+        })
+
+    def post(self, request):
+        if request.user.rol != self.rol_requerido:
+            messages.warning(request, "Solo el profesional puede modificar su agenda.")
+            return redirect(f"agenda_{self.rol_requerido}")
+        accion = request.POST.get("accion")
+        hoy = timezone.localdate()
+        try:
+            fecha = date.fromisoformat(request.POST.get("fecha", ""))
+        except ValueError:
+            fecha = None
+
+        if accion in ("agendar", "bloquear"):
+            try:
+                hora = datetime.strptime(request.POST.get("hora", ""), "%H:%M").time()
+            except ValueError:
+                hora = None
+            if not fecha or not hora or fecha < hoy:
+                messages.error(request, "Elige un día y una hora desde hoy en adelante.")
+            elif Cita.objects.filter(profesional=request.user, fecha=fecha, hora=hora).exclude(estado=Cita.Estado.CANCELADA).exists():
+                messages.error(request, "Esa hora ya está ocupada.")
+            elif accion == "bloquear":
+                Cita.objects.create(profesional=request.user, fecha=fecha, hora=hora,
+                                    motivo=request.POST.get("motivo", "").strip()[:120] or "Bloqueado")
+                messages.success(request, f"Bloqueaste el {fecha:%d/%m} a las {hora:%H:%M}.")
+            else:
+                socio = _pacientes_del_profesional(request.user, self.rol_requerido).filter(pk=request.POST.get("socio") or 0).first()
+                if not socio:
+                    messages.error(request, "Elige un paciente de tu lista.")
+                else:
+                    Cita.objects.create(profesional=request.user, socio=socio, fecha=fecha, hora=hora,
+                                        motivo=request.POST.get("motivo", "").strip()[:120])
+                    messages.success(request, f"Cita agendada con {socio.nombre} el {fecha:%d/%m} a las {hora:%H:%M}.")
+        else:
+            cita = get_object_or_404(Cita, pk=request.POST.get("cita") or 0, profesional=request.user)
+            fecha = cita.fecha
+            if accion == "eliminar" and cita.es_bloqueo:
+                cita.delete()
+                messages.success(request, "Hora desbloqueada.")
+            elif accion == "estado" and not cita.es_bloqueo and request.POST.get("estado") in self.ESTADOS_EDITABLES:
+                cita.estado = request.POST["estado"]
+                cita.save(update_fields=["estado"])
+                messages.success(request, f"Cita de {cita.socio.nombre}: {cita.get_estado_display().lower()}.")
+            else:
+                messages.error(request, "No se pudo hacer ese cambio.")
+
+        dia = fecha or hoy
+        return redirect(self._url(dia - timedelta(days=dia.weekday()), dia))
+
+
+class AgendaKinesiologoView(AgendaProfesionalView):
+    rol_requerido = Usuario.Rol.KINESIOLOGO
+
+
+class AgendaNutricionistaView(AgendaProfesionalView):
+    rol_requerido = Usuario.Rol.NUTRICIONISTA

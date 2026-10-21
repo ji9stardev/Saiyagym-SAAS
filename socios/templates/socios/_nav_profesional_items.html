@@ -15,6 +15,11 @@
         </a>
     </li>
     <li class="nav-item">
+        <a class="nav-link {% if 'agenda_' in url_name %}active{% endif %}" href="{% if es_kine %}{% url 'agenda_kinesiologo' %}{% else %}{% url 'agenda_nutricionista' %}{% endif %}">
+            <i class="bi bi-calendar-week"></i>Agenda
+        </a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link {% if 'pacientes_' in url_name or 'detalle_cliente' in url_name or url_name == 'registrar_sesion_kine' or url_name == 'evolucion_kine' %}active{% endif %}" href="{{ pacientes_url }}">
             <i class="bi bi-people"></i>Pacientes
         </a>

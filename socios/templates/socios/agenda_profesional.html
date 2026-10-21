@@ -1,0 +1,418 @@
+{% extends "profesional_base.html" %}
+{% load socios_extras %}
+{% block title %}Agenda - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    /* En el celular se ve un día a la vez (tira de días arriba); desde 992px, la semana completa. */
+    .ag { display: flex; flex-direction: column; gap: 1rem; }
+    .ag-title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 2rem; letter-spacing: .02em; text-transform: uppercase; }
+    .ag-semana { color: var(--text-2); font-size: .95rem; }
+    .ag-nav { display: flex; gap: .4rem; }
+    .ag-nav a { min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0 .9rem;
+        border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; }
+    .ag-nav a:hover { border-color: var(--primary); }
+    .ag-nav a.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+
+    .ag-resumen { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .ag-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .8rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: .85rem; color: var(--text-2); }
+    .ag-pill strong { color: var(--text); font-family: var(--font-display); font-size: 1rem; }
+    .ag-pill i { font-size: .55rem; }
+
+    /* Tira de días (solo celular) */
+    .ag-dias { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; }
+    .ag-dia-btn { min-height: 64px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; padding: .25rem 0; position: relative; }
+    .ag-dia-btn .dn { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+    .ag-dia-btn .dd { font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; color: var(--text); line-height: 1; }
+    .ag-dia-btn .dc { position: absolute; top: -6px; right: -4px; border: 2px solid var(--bg); min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
+        background: var(--primary); color: var(--on-primary); font-size: .68rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .ag-dia-btn.hoy { border-color: var(--primary); }
+    .ag-dia-btn.on { background: var(--primary); border-color: var(--primary); }
+    .ag-dia-btn.on .dn, .ag-dia-btn.on .dd { color: var(--on-primary); }
+    .ag-dia-btn.on .dc { background: var(--on-primary); color: var(--primary); }
+
+    /* Cuadrícula */
+    .ag-grid { display: grid; grid-template-columns: 1fr; gap: .5rem; }
+    .ag-col { display: none; flex-direction: column; gap: .4rem; }
+    .ag-col.on { display: flex; }
+    .ag-col-head { display: none; }
+    .ag-celda { display: grid; grid-template-columns: 56px 1fr; gap: .5rem; align-items: stretch; min-height: 60px; }
+    .ag-h { font-family: var(--font-display); font-size: 1rem; color: var(--muted); padding-top: .55rem; font-variant-numeric: tabular-nums; }
+    .ag-slot { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+
+    .ag-libre { min-height: 56px; height: 100%; width: 100%; border-radius: 14px; border: 1px dashed var(--border-strong); background: transparent;
+        color: var(--muted); font-size: .85rem; font-weight: 600; display: flex; align-items: center; gap: .4rem; padding: 0 .9rem; text-align: left; }
+    .ag-libre:hover, .ag-libre:focus-visible { border-color: var(--primary); color: var(--text); background: var(--primary-soft); }
+    .ag-vacia { min-height: 56px; border-radius: 14px; background: repeating-linear-gradient(-45deg, transparent 0 6px, rgba(255,255,255,.025) 6px 12px); }
+
+    .ag-cita { width: 100%; min-height: 56px; border-radius: 14px; border: 1px solid var(--border); border-left: 4px solid var(--warning);
+        background: var(--surface-2); color: var(--text); text-align: left; padding: .5rem .8rem; display: flex; align-items: center; gap: .6rem; }
+    .ag-cita:hover, .ag-cita:focus-visible { border-color: var(--border-strong); background: #23232a; }
+    .ag-cita .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .ag-cita .sb { font-size: .8rem; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ag-cita.atendida { border-left-color: var(--success); }
+    .ag-cita.no_asistio { border-left-color: var(--danger); }
+    .ag-cita.no_asistio .nm { text-decoration: line-through; color: var(--text-2); }
+    .ag-cita.bloqueo { border-left-color: var(--muted-2); color: var(--muted);
+        background: repeating-linear-gradient(-45deg, var(--surface) 0 8px, var(--surface-2) 8px 16px); }
+
+    .badge-estado { display: inline-flex; align-items: center; padding: .2rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+    .badge-estado.agendada { background: rgba(251,191,36,.14); color: var(--warning); }
+    .badge-estado.atendida { background: rgba(74,222,128,.14); color: var(--success); }
+    .badge-estado.no_asistio { background: rgba(248,113,113,.14); color: var(--danger); }
+
+    .ag-extras { display: flex; flex-direction: column; gap: .4rem; }
+    .ag-extras-label { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+
+    @media (min-width: 992px) {
+        .ag-dias { display: none; }
+        .ag-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; }
+        .ag-col, .ag-col.on { display: flex; }
+        .ag-col-head { display: flex; align-items: baseline; justify-content: center; gap: .4rem; padding: .4rem .5rem; border-radius: 12px; }
+        .ag-col-head .dn { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+        .ag-col-head .dd { font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; }
+        .ag-col-head.hoy { background: var(--primary-soft); }
+        .ag-col-head.hoy .dd { color: #ff8a3d; }
+        /* Alto fijo por hora para que las filas calcen entre días; si dos cosas comparten hora, se achican. */
+        .ag-celda { grid-template-columns: 1fr; height: 64px; min-height: 0; }
+        .ag-slot { height: 64px; }
+        .ag-slot > * { flex: 1 1 0; min-height: 0; }
+        .ag-slot:has(> :nth-child(2)) .ag-cita { padding-top: 0; padding-bottom: 0; }
+        .ag-slot:has(> :nth-child(2)) .sb { display: none; }
+        .ag-h { display: none; }
+        .ag-col:first-child .ag-celda { grid-template-columns: 44px 1fr; }
+        .ag-col:first-child .ag-h { display: block; font-size: .85rem; }
+        .ag-col:first-child .ag-col-head { margin-left: 52px; }
+        .ag-libre { justify-content: center; padding: 0; font-size: 0; }
+        .ag-libre i { font-size: 1rem; opacity: 0; }
+        .ag-libre:hover i, .ag-libre:focus-visible i { opacity: 1; }
+        .ag-cita { padding: .45rem .6rem; }
+        .ag-cita .ic { display: none; }
+    }
+
+    /* Panel inferior (bottom sheet) con <dialog>: foco atrapado y Esc gratis */
+    .sheet { border: none; padding: 0; margin: 0; max-width: none; max-height: none; width: 100%; background: transparent; color: var(--text); }
+    .sheet::backdrop { background: rgba(0,0,0,.6); }
+    .sheet[open] { position: fixed; inset: auto 0 0 0; }
+    .sheet-box { background: var(--surface); border: 1px solid var(--border-strong); border-bottom: none; border-radius: 24px 24px 0 0;
+        padding: .5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); max-height: 88vh; overflow-y: auto;
+        animation: sheetIn .28s cubic-bezier(.2,.8,.2,1); }
+    @keyframes sheetIn { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .sheet-handle { width: 100%; height: 28px; cursor: grab; display: flex; align-items: center; justify-content: center; touch-action: none; }
+    .sheet-handle::before { content: ""; width: 44px; height: 5px; border-radius: 999px; background: var(--border-strong); }
+    .sheet-title { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; text-transform: uppercase; margin: 0; }
+    .sheet-sub { color: var(--text-2); font-size: .95rem; }
+    .sheet .btn { min-height: 48px; border-radius: 14px; font-weight: 600; }
+    .sheet .form-control, .sheet .form-select { min-height: 48px; font-size: 1rem; }
+    .sheet-acciones { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+    .sheet-accion { min-height: 72px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; font-size: .85rem; font-weight: 600; width: 100%; }
+    .sheet-accion i { font-size: 1.3rem; }
+    .sheet-accion.ok i { color: var(--success); }
+    .sheet-accion.no i { color: var(--danger); }
+    .sheet-accion.cancel i { color: var(--muted); }
+    .sheet-accion.sel { border-color: var(--primary); background: var(--primary-soft); }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; padding: .25rem; border-radius: 14px; background: var(--bg); }
+    .seg button { min-height: 44px; border: none; border-radius: 11px; background: transparent; color: var(--text-2); font-weight: 600; }
+    .seg button.on { background: var(--surface-2); color: var(--text); }
+    .chips-motivo { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .chips-motivo button { min-height: 44px; padding: 0 .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: .85rem; }
+    .chips-motivo button:hover { border-color: var(--primary); color: var(--text); }
+    @media (min-width: 768px) {
+        .sheet[open] { inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); height: fit-content; }
+        .sheet-box { border-radius: 24px; border-bottom: 1px solid var(--border-strong); padding-bottom: 1.5rem; }
+        .sheet-handle { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { .sheet-box { animation: none; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ag">
+    <header class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <h1 class="ag-title">Agenda</h1>
+            <div class="ag-semana">
+                Semana del {{ lunes|date:"j \d\e F" }}
+                {% if not es_dueno and profesional %} · {{ profesional.nombre }} {{ profesional.apellido }} (vista previa){% endif %}
+            </div>
+        </div>
+        <nav class="ag-nav" aria-label="Cambiar de semana">
+            <a href="{{ semana_anterior }}" aria-label="Semana anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+            <a href="{{ semana_actual }}" class="{% if es_semana_actual %}on{% endif %}">Hoy</a>
+            <a href="{{ semana_siguiente }}" aria-label="Semana siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+        </nav>
+    </header>
+
+    {% if profesionales %}
+        <form method="get" class="d-flex gap-2 align-items-center">
+            <input type="hidden" name="semana" value="{{ lunes|date:'Y-m-d' }}">
+            <label for="proSel" class="small text-muted text-nowrap">Ver agenda de</label>
+            <select id="proSel" name="pro" class="form-select" style="max-width: 280px; min-height: 48px;" onchange="this.form.submit()">
+                {% for p in profesionales %}<option value="{{ p.pk }}" {% if p == profesional %}selected{% endif %}>{{ p.nombre }} {{ p.apellido }}</option>{% endfor %}
+            </select>
+        </form>
+    {% endif %}
+
+    {% if not profesional %}
+        {% include "socios/_empty_state.html" with icon="bi-calendar-x" text="Aún no hay profesionales con este rol." %}
+    {% else %}
+    <div class="ag-resumen" aria-label="Resumen de la semana">
+        <span class="ag-pill"><strong>{{ resumen.citas }}</strong> cita{{ resumen.citas|pluralize }}</span>
+        <span class="ag-pill"><i class="bi bi-circle-fill" style="color: var(--success);" aria-hidden="true"></i><strong>{{ resumen.atendidas }}</strong> atendida{{ resumen.atendidas|pluralize }}</span>
+        {% if resumen.no_asistio %}<span class="ag-pill"><i class="bi bi-circle-fill" style="color: var(--danger);" aria-hidden="true"></i><strong>{{ resumen.no_asistio }}</strong> no vino</span>{% endif %}
+        <span class="ag-pill"><strong>{{ resumen.libres }}</strong> hora{{ resumen.libres|pluralize }} libre{{ resumen.libres|pluralize }}</span>
+    </div>
+
+    <div class="ag-dias" role="tablist" aria-label="Día">
+        {% for col in columnas %}
+            <button type="button" role="tab" class="ag-dia-btn {% if col.es_hoy %}hoy{% endif %} {% if col.activo %}on{% endif %}"
+                    data-dia="{{ col.fecha|date:'Y-m-d' }}" aria-selected="{% if col.activo %}true{% else %}false{% endif %}"
+                    aria-label="{{ col.fecha|date:'l j' }}{% if col.total %}, {{ col.total }} cita{{ col.total|pluralize }}{% endif %}">
+                <span class="dn">{{ col.fecha|date:"D" }}</span>
+                <span class="dd">{{ col.fecha|date:"j" }}</span>
+                {% if col.pendientes %}<span class="dc">{{ col.pendientes }}</span>{% endif %}
+            </button>
+        {% endfor %}
+    </div>
+
+    <div class="ag-grid">
+        {% for col in columnas %}
+            <section class="ag-col {% if col.activo %}on{% endif %}" data-dia="{{ col.fecha|date:'Y-m-d' }}" aria-label="{{ col.fecha|date:'l j \d\e F' }}">
+                <div class="ag-col-head {% if col.es_hoy %}hoy{% endif %}">
+                    <span class="dn">{{ col.fecha|date:"D" }}</span><span class="dd">{{ col.fecha|date:"j" }}</span>
+                </div>
+                {% if col.extras %}
+                    <div class="ag-extras">
+                        <span class="ag-extras-label">Fuera de la grilla</span>
+                        {% for c in col.extras %}{% include "socios/_agenda_cita.html" %}{% endfor %}
+                    </div>
+                {% endif %}
+                {% for celda in col.celdas %}
+                    <div class="ag-celda">
+                        <span class="ag-h">{{ celda.hora }}</span>
+                        <div class="ag-slot">
+                            {% for c in celda.citas %}
+                                {% include "socios/_agenda_cita.html" %}
+                            {% empty %}
+                                {% if celda.pasada or not es_dueno %}
+                                    <div class="ag-vacia" aria-hidden="true"></div>
+                                {% else %}
+                                    <button type="button" class="ag-libre" data-fecha="{{ col.fecha|date:'Y-m-d' }}" data-hora="{{ celda.hora }}"
+                                            data-label="{{ col.fecha|date:'l j \d\e F' }} · {{ celda.hora }}"
+                                            aria-label="Libre {{ col.fecha|date:'l j' }} a las {{ celda.hora }}. Agendar o bloquear">
+                                        <i class="bi bi-plus-lg" aria-hidden="true"></i>Libre
+                                    </button>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </section>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+{% if es_dueno %}
+{# Hora libre: agendar a un paciente o bloquear #}
+<dialog class="sheet" id="sheetLibre" aria-labelledby="sheetLibreTitulo">
+    <div class="sheet-box">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <h2 class="sheet-title" id="sheetLibreTitulo">Hora libre</h2>
+        <p class="sheet-sub mb-3" data-campo="label"></p>
+        <div class="seg mb-3" role="tablist">
+            <button type="button" class="on" data-modo="agendar" role="tab">Agendar paciente</button>
+            <button type="button" data-modo="bloquear" role="tab">Bloquear hora</button>
+        </div>
+        <form method="post" data-modo="agendar" class="d-flex flex-column gap-3">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="agendar">
+            <input type="hidden" name="fecha"><input type="hidden" name="hora">
+            {% if pacientes %}
+                <div>
+                    <label class="form-label" for="agSocio">Paciente</label>
+                    <select class="form-select" name="socio" id="agSocio" required>
+                        <option value="">Elige un paciente…</option>
+                        {% for p in pacientes %}<option value="{{ p.pk }}">{{ p.nombre }} {{ p.apellido }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="agMotivo">Motivo <span class="text-muted">(opcional)</span></label>
+                    <input class="form-control" name="motivo" id="agMotivo" maxlength="120" placeholder="Control, evaluación inicial…">
+                </div>
+                <button type="submit" class="btn btn-primary">Agendar cita</button>
+            {% else %}
+                <p class="text-muted mb-0">Aún no tienes pacientes. Aparecen aquí cuando contratan tu servicio.</p>
+            {% endif %}
+        </form>
+        <form method="post" data-modo="bloquear" class="d-none flex-column gap-3">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="bloquear">
+            <input type="hidden" name="fecha"><input type="hidden" name="hora">
+            <div class="chips-motivo" aria-label="Motivos rápidos">
+                <button type="button">Almuerzo</button><button type="button">Trámite</button><button type="button">Capacitación</button><button type="button">Personal</button>
+            </div>
+            <div>
+                <label class="form-label" for="agBloqueo">Motivo</label>
+                <input class="form-control" name="motivo" id="agBloqueo" maxlength="120" placeholder="Bloqueado">
+            </div>
+            <button type="submit" class="btn btn-outline-secondary">Bloquear esta hora</button>
+        </form>
+    </div>
+</dialog>
+
+{# Cita existente: ficha, WhatsApp y estado #}
+<dialog class="sheet" id="sheetCita" aria-labelledby="sheetCitaTitulo">
+    <div class="sheet-box d-flex flex-column gap-3">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <h2 class="sheet-title" id="sheetCitaTitulo" data-campo="nombre">—</h2>
+                <span class="badge-estado" data-campo="estado"></span>
+            </div>
+            <p class="sheet-sub mb-0" data-campo="label"></p>
+            <p class="small text-muted mb-0" data-campo="motivo"></p>
+        </div>
+        <div class="d-grid gap-2" style="grid-template-columns: 1fr 1fr;">
+            <a class="btn btn-primary" data-campo="ficha" href="#"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Abrir ficha</a>
+            <a class="btn btn-outline-secondary" data-campo="whatsapp" href="#" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Recordar</a>
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="estado">
+            <input type="hidden" name="cita">
+            <div class="small text-muted mb-2">¿Cómo resultó?</div>
+            <div class="sheet-acciones">
+                <button type="submit" name="estado" value="atendida" class="sheet-accion ok"><i class="bi bi-check-circle" aria-hidden="true"></i>Vino</button>
+                <button type="submit" name="estado" value="no_asistio" class="sheet-accion no"><i class="bi bi-x-circle" aria-hidden="true"></i>No vino</button>
+                <button type="submit" name="estado" value="cancelada" class="sheet-accion cancel" data-confirmar="¿Cancelar esta cita? La hora queda libre."><i class="bi bi-calendar-x" aria-hidden="true"></i>Cancelar</button>
+            </div>
+            <button type="submit" name="estado" value="agendada" class="btn btn-link w-100 mt-1 d-none" data-campo="reagendar">Volver a dejarla como agendada</button>
+        </form>
+    </div>
+</dialog>
+
+{# Hora bloqueada #}
+<dialog class="sheet" id="sheetBloqueo" aria-labelledby="sheetBloqueoTitulo">
+    <div class="sheet-box d-flex flex-column gap-3">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div>
+            <h2 class="sheet-title" id="sheetBloqueoTitulo" data-campo="nombre">Bloqueado</h2>
+            <p class="sheet-sub mb-0" data-campo="label"></p>
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="eliminar">
+            <input type="hidden" name="cita">
+            <button type="submit" class="btn btn-outline-secondary w-100"><i class="bi bi-unlock me-1" aria-hidden="true"></i>Desbloquear esta hora</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    /* Tira de días (celular): cambia el día visible sin recargar */
+    document.querySelectorAll('.ag-dia-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            document.querySelectorAll('.ag-dia-btn').forEach(function (b) {
+                var on = b === btn;
+                b.classList.toggle('on', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            document.querySelectorAll('.ag-col').forEach(function (c) { c.classList.toggle('on', c.dataset.dia === btn.dataset.dia); });
+            try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])dia=[^&]*/, '$1').replace(/[?&]$/, '') + (location.search ? '&' : '?') + 'dia=' + btn.dataset.dia); } catch (e) {}
+        });
+    });
+
+    /* Bottom sheets */
+    function abrir(sheet) {
+        if (typeof sheet.showModal === 'function') sheet.showModal(); else sheet.setAttribute('open', '');
+    }
+    function cerrar(sheet) {
+        if (typeof sheet.close === 'function') sheet.close(); else sheet.removeAttribute('open');
+    }
+    document.querySelectorAll('.sheet').forEach(function (sheet) {
+        sheet.addEventListener('click', function (e) { if (e.target === sheet) cerrar(sheet); });
+        sheet.querySelectorAll('[data-cerrar]').forEach(function (b) { b.addEventListener('click', function () { cerrar(sheet); }); });
+        // Arrastrar hacia abajo desde la manilla para cerrar.
+        var handle = sheet.querySelector('.sheet-handle'), box = sheet.querySelector('.sheet-box'), y0 = null;
+        handle.addEventListener('pointerdown', function (e) { y0 = e.clientY; handle.setPointerCapture(e.pointerId); box.style.transition = 'none'; });
+        handle.addEventListener('pointermove', function (e) { if (y0 !== null) box.style.transform = 'translateY(' + Math.max(0, e.clientY - y0) + 'px)'; });
+        handle.addEventListener('pointerup', function (e) {
+            var dy = y0 === null ? 0 : e.clientY - y0;
+            y0 = null;
+            box.style.transition = 'transform .2s ease';
+            box.style.transform = '';
+            if (dy > 80) cerrar(sheet);
+        });
+    });
+    function poner(sheet, campo, valor) {
+        var el = sheet.querySelector('[data-campo="' + campo + '"]');
+        if (el) el.textContent = valor || '';
+        return el;
+    }
+
+    var sLibre = document.getElementById('sheetLibre');
+    if (sLibre) {
+        var modos = sLibre.querySelectorAll('.seg button');
+        function modo(m) {
+            modos.forEach(function (b) { b.classList.toggle('on', b.dataset.modo === m); });
+            sLibre.querySelectorAll('form').forEach(function (f) {
+                f.classList.toggle('d-none', f.dataset.modo !== m);
+                f.classList.toggle('d-flex', f.dataset.modo === m);
+            });
+        }
+        modos.forEach(function (b) { b.addEventListener('click', function () { modo(b.dataset.modo); }); });
+        sLibre.querySelectorAll('.chips-motivo button').forEach(function (b) {
+            b.addEventListener('click', function () { document.getElementById('agBloqueo').value = b.textContent; });
+        });
+        document.querySelectorAll('.ag-libre').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                poner(sLibre, 'label', btn.dataset.label);
+                sLibre.querySelectorAll('input[name="fecha"]').forEach(function (i) { i.value = btn.dataset.fecha; });
+                sLibre.querySelectorAll('input[name="hora"]').forEach(function (i) { i.value = btn.dataset.hora; });
+                modo('agendar');
+                abrir(sLibre);
+            });
+        });
+    }
+
+    var sCita = document.getElementById('sheetCita');
+    var sBloqueo = document.getElementById('sheetBloqueo');
+    document.querySelectorAll('.ag-cita').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var d = btn.dataset;
+            if (!sCita) { if (d.ficha) location.href = d.ficha; return; }
+            if (d.bloqueo) {
+                poner(sBloqueo, 'nombre', d.nombre);
+                poner(sBloqueo, 'label', d.label);
+                sBloqueo.querySelector('input[name="cita"]').value = d.cita;
+                abrir(sBloqueo);
+                return;
+            }
+            poner(sCita, 'nombre', d.nombre);
+            poner(sCita, 'label', d.label);
+            poner(sCita, 'motivo', d.motivo);
+            var badge = poner(sCita, 'estado', d.estadoLabel);
+            badge.className = 'badge-estado ' + d.estado;
+            sCita.querySelector('[data-campo="ficha"]').href = d.ficha;
+            var wa = sCita.querySelector('[data-campo="whatsapp"]');
+            wa.classList.toggle('d-none', !d.whatsapp);
+            wa.href = d.whatsapp || '#';
+            sCita.querySelector('input[name="cita"]').value = d.cita;
+            sCita.querySelectorAll('.sheet-accion').forEach(function (a) { a.classList.toggle('sel', a.value === d.estado); });
+            sCita.querySelector('[data-campo="reagendar"]').classList.toggle('d-none', d.estado === 'agendada');
+            abrir(sCita);
+        });
+    });
+    document.querySelectorAll('[data-confirmar]').forEach(function (b) {
+        b.addEventListener('click', function (e) { if (!confirm(b.dataset.confirmar)) e.preventDefault(); });
+    });
+})();
+</script>
+{% endblock %}

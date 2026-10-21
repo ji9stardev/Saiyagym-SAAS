@@ -58,13 +58,16 @@
 
     <div class="grid2">
         <section class="panel">
-            <h2 class="panel-title">Consultas de hoy</h2>
+            <div class="d-flex justify-content-between align-items-baseline gap-2">
+                <h2 class="panel-title">Consultas de hoy</h2>
+                <a href="{% url 'agenda_nutricionista' %}" class="small fw-semibold text-decoration-none">Ver agenda →</a>
+            </div>
             {% for c in consultas_hoy %}
                 <div class="row-item">
-                    <div class="hora">{% if c.proxima_cita_hora %}{{ c.proxima_cita_hora|time:"H:i" }}{% else %}—{% endif %}</div>
+                    <div class="hora">{% if c.hora %}{{ c.hora|time:"H:i" }}{% else %}—{% endif %}</div>
                     <div class="flex-grow-1 overflow-hidden">
                         <div class="fw-semibold text-truncate">{{ c.socio.nombre }} {{ c.socio.apellido }}</div>
-                        <div class="small text-muted text-truncate">Agendado en la consulta del {{ c.fecha|date:"j M" }}</div>
+                        <div class="small text-truncate {% if c.estado == 'atendida' %}text-success{% elif c.estado == 'no_asistio' %}text-danger{% else %}text-muted{% endif %}">{{ c.motivo|default:"Consulta" }} · {{ c.get_estado_display }}</div>
                     </div>
                     <a href="{% url 'detalle_cliente_nutricionista' c.socio_id %}?tab=evaluacion" class="btn btn-outline-secondary btn-sm">Iniciar</a>
                 </div>

@@ -213,7 +213,7 @@ class SesionKinesiologiaForm(forms.ModelForm):
 
     class Meta:
         model = SesionKinesiologia
-        fields = ["asistio", "dolor_antes", "dolor_despues", "subjetivo", "objetivo", "plan", "tecnicas", "ejercicios_casa", "proxima_cita"]
+        fields = ["asistio", "dolor_antes", "dolor_despues", "subjetivo", "objetivo", "plan", "tecnicas", "ejercicios_casa", "proxima_cita", "proxima_cita_hora"]
         widgets = {
             "asistio": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "subjetivo": forms.Textarea(attrs={"class": "form-control", "rows": 2, "placeholder": "¿Cómo ha estado desde la última sesión? Dolor, sueño, actividades…"}),
@@ -221,6 +221,7 @@ class SesionKinesiologiaForm(forms.ModelForm):
             "plan": forms.Textarea(attrs={"class": "form-control", "rows": 2, "placeholder": "Qué vas a progresar y qué vigilar."}),
             "ejercicios_casa": forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Sentadilla parcial 3×10\nPuente de glúteo 3×12"}),
             "proxima_cita": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
+            "proxima_cita_hora": forms.TimeInput(attrs={"type": "time", "class": "form-control", "step": "900"}, format="%H:%M"),
         }
 
     def __init__(self, *args, mediciones_previas=None, **kwargs):

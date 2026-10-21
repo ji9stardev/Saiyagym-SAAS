@@ -58,7 +58,7 @@
         <div class="kpi">
             <div class="kpi-label">Próximas citas</div>
             <div class="kpi-value">{{ proximas_citas|length }}</div>
-            <div class="kpi-hint">{% if proximas_citas %}la siguiente: {{ proximas_citas.0.proxima_cita|date:"j M" }}{% else %}ninguna agendada{% endif %}</div>
+            <div class="kpi-hint">{% if proximas_citas %}la siguiente: {{ proximas_citas.0.fecha|date:"j M" }}{% else %}ninguna agendada{% endif %}</div>
         </div>
         {% if rol_requerido == 'kinesiologo' %}
             <div class="kpi">
@@ -83,17 +83,17 @@
             {% for cita in proximas_citas %}
                 <a href="{% url detalle_url_name cita.socio_id %}" class="cita">
                     <span class="cita-date">
-                        <span class="d-block cita-day">{{ cita.proxima_cita|date:"j" }}</span>
-                        <span class="d-block cita-month">{{ cita.proxima_cita|date:"M" }}</span>
+                        <span class="d-block cita-day">{{ cita.fecha|date:"j" }}</span>
+                        <span class="d-block cita-month">{{ cita.fecha|date:"M" }}</span>
                     </span>
                     <span class="flex-grow-1 overflow-hidden">
                         <span class="d-block fw-semibold text-truncate">{{ cita.socio.nombre }} {{ cita.socio.apellido }}</span>
-                        <span class="d-block small text-muted">{{ cita.proxima_cita|date:"l" }}</span>
+                        <span class="d-block small text-muted">{{ cita.fecha|date:"l" }}{% if cita.hora %} · {{ cita.hora|time:"H:i" }}{% endif %}</span>
                     </span>
                     <span class="small fw-semibold" style="color: var(--primary-dark);">Ficha</span>
                 </a>
             {% empty %}
-                {% include "socios/_empty_state.html" with icon="bi-calendar-check" text="No hay citas agendadas. Agrega la próxima cita al registrar una consulta en la ficha del paciente." %}
+                {% include "socios/_empty_state.html" with icon="bi-calendar-check" text="No hay citas agendadas. Agenda desde la Agenda o al registrar una consulta." %}
             {% endfor %}
         </section>
 

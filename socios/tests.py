@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from .forms import PagoServicioKineForm, PerfilKinesiologoForm, normalizar_whatsapp
 from .models import (
-    Membresia, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
+    Cita, Membresia, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
     ContratacionServicio, EvaluacionFisica, EvaluacionNutricional, Ejercicio, MiembroEquipo, PlanNutricional, Rutina, SaldoSesionesKinesiologia, SesionKinesiologia, ServicioAdicional, Usuario,
 )
 
@@ -358,10 +358,11 @@ class FichaPacienteTests(KinesiologiaTestBase):
         self.assertFalse(NotaProfesional.objects.exists())
 
     def test_horario_ocupado_aparece_en_la_agenda(self):
-        NotaProfesional.objects.create(profesional=self.kine, socio=self.socio, texto="x",
-                                       proxima_cita=date.today() + timedelta(days=3), proxima_cita_hora="11:00")
+        Cita.objects.create(profesional=self.kine, socio=self.socio, fecha=date.today() + timedelta(days=3), hora="11:00")
+        Cita.objects.create(profesional=self.kine, fecha=date.today() + timedelta(days=3), hora="13:00", motivo="Almuerzo")
         resp = self.client.get(self.url + "?tab=consulta")
         self.assertIn("11:00", resp.context["ocupados_json"])
+        self.assertIn("13:00", resp.context["ocupados_json"])
 
     def test_socio_ve_recomendaciones_visibles(self):
         NotaProfesional.objects.create(profesional=self.kine, socio=self.socio, texto="x", recomendaciones="Hielo diario")
@@ -534,3 +535,52 @@ class PacientesNutricionistaTests(TestCase):
         claves = {f["socio"].nombre: f["claves"] for f in resp.context["filas"]}
         self.assertIn("sin_eval", claves["Ana"])
         self.assertIn("pauta", claves["Bea"])
+
+
+class AgendaTests(KinesiologiaTestBase):
+    def setUp(self):
+        super().setUp()
+        SaldoSesionesKinesiologia.objects.create(cliente=self.socio, kinesiologo=self.kine, sesiones_disponibles=3)
+        self.client.force_login(self.kine)
+        self.url = reverse("agenda_kinesiologo")
+        self.manana = timezone.localdate() + timedelta(days=1)
+
+    def test_agendar_y_no_permitir_doble_reserva(self):
+        datos = {"accion": "agendar", "socio": self.socio.pk, "fecha": self.manana.isoformat(), "hora": "10:00"}
+        self.client.post(self.url, datos)
+        self.client.post(self.url, {"accion": "bloquear", "fecha": self.manana.isoformat(), "hora": "10:00"})
+        self.assertEqual(Cita.objects.count(), 1)
+        self.assertEqual(Cita.objects.get().socio, self.socio)
+
+    def test_no_agenda_socio_que_no_es_paciente(self):
+        otro = Usuario.objects.create_user("33333333-3", "clave", nombre="Otro", apellido="Socio")
+        self.client.post(self.url, {"accion": "agendar", "socio": otro.pk, "fecha": self.manana.isoformat(), "hora": "10:00"})
+        self.assertFalse(Cita.objects.exists())
+
+    def test_marcar_estado_y_desbloquear(self):
+        cita = Cita.objects.create(profesional=self.kine, socio=self.socio, fecha=self.manana)
+        bloqueo = Cita.objects.create(profesional=self.kine, fecha=self.manana, motivo="Almuerzo")
+        self.client.post(self.url, {"accion": "estado", "cita": cita.pk, "estado": "no_asistio"})
+        self.client.post(self.url, {"accion": "eliminar", "cita": bloqueo.pk})
+        cita.refresh_from_db()
+        self.assertEqual(cita.estado, Cita.Estado.NO_ASISTIO)
+        self.assertFalse(Cita.objects.filter(pk=bloqueo.pk).exists())
+
+    def test_otro_profesional_no_puede_tocar_la_cita(self):
+        otro_kine = Usuario.objects.create_user("44444444-4", "clave", nombre="Beto", apellido="Kine", rol=Usuario.Rol.KINESIOLOGO)
+        cita = Cita.objects.create(profesional=self.kine, socio=self.socio, fecha=self.manana)
+        self.client.force_login(otro_kine)
+        resp = self.client.post(self.url, {"accion": "estado", "cita": cita.pk, "estado": "cancelada"})
+        self.assertEqual(resp.status_code, 404)
+
+    def test_sesion_con_proxima_cita_queda_en_la_agenda_y_hoy_se_marca_atendida(self):
+        hoy = Cita.objects.create(profesional=self.kine, socio=self.socio, fecha=timezone.localdate())
+        self.client.post(reverse("registrar_sesion_kine", args=[self.socio.pk]), {
+            "asistio": "on", "proxima_cita": self.manana.isoformat(), "proxima_cita_hora": "09:00",
+        })
+        hoy.refresh_from_db()
+        self.assertEqual(hoy.estado, Cita.Estado.ATENDIDA)
+        nueva = Cita.objects.get(fecha=self.manana)
+        self.assertEqual(nueva.hora.strftime("%H:%M"), "09:00")
+        resp = self.client.get(self.url + f"?semana={self.manana.isoformat()}")
+        self.assertContains(resp, "Juan Socio")
