@@ -4,30 +4,42 @@
 {% block content %}
 <div class="tw-topbar">
     <div class="tw-topbar-left">
-        <button type="button" class="tw-icon-btn" id="cronoPause" title="Pausar/reanudar" aria-label="Pausar o reanudar cronómetro">
-            <i class="bi bi-pause-fill"></i>
+        <button type="button" class="tw-icon-btn" id="cronoPause" aria-label="Pausar o reanudar cronómetro">
+            <i class="bi bi-pause-fill" aria-hidden="true"></i>
         </button>
-        <span class="tw-crono" id="cronometro" data-inicio="{{ sesion.fecha_inicio|date:'c' }}">00:00</span>
+        <div>
+            <div class="tw-crono" id="cronometro" data-inicio="{{ sesion.fecha_inicio|date:'c' }}">00:00</div>
+            <div class="tw-crono-label">{{ sesion.nombre_rutina }}</div>
+        </div>
     </div>
     <div class="tw-topbar-right">
-        <button type="button" class="tw-link-btn" id="volverBtn">Volver a la rutina</button>
+        <button type="button" class="tw-link-btn" id="volverBtn"><i class="bi bi-floppy me-1" aria-hidden="true"></i><span class="d-sm-none">Salir</span><span class="d-none d-sm-inline">Guardar y salir</span></button>
         <button type="button" class="tw-link-btn tw-link-danger" id="descartarBtn">Descartar</button>
     </div>
 </div>
+
+{% if grupos %}
+    <div class="tw-progress-wrap" aria-hidden="true">
+        <div class="tw-progress-bar"><span id="progressFill" style="width:0%;"></span></div>
+    </div>
+{% endif %}
 
 <form method="post" id="entrenamientoForm">
     {% csrf_token %}
     {{ formset.management_form }}
 
-    <div class="tw-card">
+    <section class="tw-card" aria-live="polite">
         <div id="phaseWork">
-            <div class="tw-badge" id="tcBadge">—</div>
-            <div class="tw-subhead" id="tcExercisePos">Ejercicio 1 de 1</div>
-            <h2 class="tw-title" id="tcTitle">—</h2>
+            <div class="tw-head">
+                <span class="tw-badge" id="tcBadge">—</span>
+                <span class="tw-subhead" id="tcExercisePos">Ejercicio 1 de 1</span>
+            </div>
+            <h1 class="tw-title" id="tcTitle">—</h1>
             <div class="tw-serieinfo" id="tcSerieInfo">Serie 1 de 1</div>
+            <div class="tw-dots" id="tcDots" role="group" aria-label="Series de este ejercicio"></div>
 
-            <button type="button" class="tw-video-btn d-none" id="videoBtn" data-bs-toggle="collapse" data-bs-target="#videoWrap">
-                <i class="bi bi-youtube me-1"></i>Ver técnica
+            <button type="button" class="tw-video-btn d-none" id="videoBtn" data-bs-toggle="collapse" data-bs-target="#videoWrap" aria-expanded="false">
+                <i class="bi bi-play-circle me-1" aria-hidden="true"></i>Ver técnica
             </button>
             <div class="collapse tw-video-wrap" id="videoWrap">
                 <div class="ratio ratio-16x9"><iframe id="videoFrame" src="" title="Video del ejercicio" allowfullscreen loading="lazy"></iframe></div>
@@ -46,12 +58,24 @@
                          data-descanso="{{ grupo.descanso_segundos }}"
                          data-video="{{ grupo.ejercicio.video_url|youtube_embed }}">
                         {{ form.id }}
-                        <div class="tw-inputs">
-                            <label class="tw-field"><span>KG</span>{{ form.peso }}</label>
-                            <label class="tw-field"><span>REPS</span>{{ form.repeticiones }}</label>
+                        <div class="tw-stepper">
+                            <span class="tw-stepper-label" id="lblPeso{{ form.prefix }}">Peso (kg)</span>
+                            <div class="tw-stepper-row">
+                                <button type="button" class="tw-step" data-campo="peso" data-delta="-2.5" aria-label="Bajar 2,5 kg">−</button>
+                                <div class="tw-step-input" aria-labelledby="lblPeso{{ form.prefix }}">{{ form.peso }}</div>
+                                <button type="button" class="tw-step" data-campo="peso" data-delta="2.5" aria-label="Subir 2,5 kg">+</button>
+                            </div>
+                        </div>
+                        <div class="tw-stepper">
+                            <span class="tw-stepper-label" id="lblReps{{ form.prefix }}">Repeticiones</span>
+                            <div class="tw-stepper-row">
+                                <button type="button" class="tw-step" data-campo="repeticiones" data-delta="-1" aria-label="Una repetición menos">−</button>
+                                <div class="tw-step-input" aria-labelledby="lblReps{{ form.prefix }}">{{ form.repeticiones }}</div>
+                                <button type="button" class="tw-step" data-campo="repeticiones" data-delta="1" aria-label="Una repetición más">+</button>
+                            </div>
                         </div>
                         {% if grupo.peso_anterior %}
-                            <div class="tw-previous"><i class="bi bi-clock-history"></i> Última vez: {{ grupo.peso_anterior.peso }}kg x {{ grupo.peso_anterior.repeticiones }}</div>
+                            <div class="tw-previous"><i class="bi bi-clock-history" aria-hidden="true"></i> Última vez: {{ grupo.peso_anterior.peso|floatformat:"-2" }} kg × {{ grupo.peso_anterior.repeticiones }}</div>
                         {% endif %}
                         <div class="tw-hidden-check">{{ form.completada }}</div>
                     </div>
@@ -62,48 +86,45 @@
 
             {% if grupos %}
                 <button type="button" class="tw-btn-primary" id="finishSetBtn">
-                    <i class="bi bi-check-lg me-1"></i>Terminar serie y descansar
+                    <i class="bi bi-check-lg me-1" aria-hidden="true"></i><span id="finishSetLabel">Serie lista</span>
                 </button>
             {% endif %}
         </div>
 
-        <div id="phaseRest" class="d-none">
-            <div class="tw-rest-title">Tiempo de descanso</div>
-            <div class="tw-rest-next" id="restNext">—</div>
-            <div class="tw-ring-wrap">
-                <svg class="tw-ring" viewBox="0 0 120 120">
-                    <circle class="tw-ring-bg" cx="60" cy="60" r="54"></circle>
-                    <circle class="tw-ring-fg" id="ringFg" cx="60" cy="60" r="54"></circle>
-                </svg>
-                <div class="tw-rest-clock" id="restClock">01:00</div>
-            </div>
-            <div class="tw-chips">
-                <button type="button" class="tw-chip" data-delta="-15">-15s</button>
-                <button type="button" class="tw-chip" data-delta="15">+15s</button>
-                <button type="button" class="tw-chip" data-delta="30">+30s</button>
-            </div>
-            <button type="button" class="tw-btn-outline" id="skipRestBtn">Saltar descanso</button>
-        </div>
-
         <div id="phaseSummary" class="d-none">
-            <div class="tw-rest-title">¡Entrenamiento completado! 🎉</div>
+            <div class="tw-summary-icon" aria-hidden="true"><i class="bi bi-trophy"></i></div>
+            <h1 class="tw-rest-title">¡Entrenamiento completado!</h1>
             <div class="tw-summary-time" id="summaryTime">00:00</div>
-            <div class="tw-rest-next" id="summarySeries"></div>
+            <div class="tw-summary-sub" id="summarySeries"></div>
             <button type="submit" name="finalizar" value="1" class="tw-btn-primary">
-                <i class="bi bi-check2-circle me-1"></i>Guardar entrenamiento
+                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Guardar entrenamiento
             </button>
+            <button type="button" class="tw-btn-ghost" id="volverSerieBtn">Revisar las series</button>
+        </div>
+    </section>
+
+    <button type="submit" name="guardar" value="1" class="d-none" id="guardarBtn">Guardar progreso</button>
+</form>
+
+{# Descanso flotante: queda abajo y deja ver/ajustar la serie que viene #}
+<aside class="tw-rest d-none" id="restDock" aria-label="Descanso" aria-live="polite">
+    <div class="tw-rest-ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="tw-ring-bg" cx="60" cy="60" r="52"></circle>
+            <circle class="tw-ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <span class="tw-rest-clock" id="restClock">01:00</span>
+    </div>
+    <div class="tw-rest-body">
+        <div class="tw-rest-label">Descansando</div>
+        <div class="tw-rest-next" id="restNext">—</div>
+        <div class="tw-chips">
+            <button type="button" class="tw-chip" data-delta="-15" aria-label="Quitar 15 segundos">−15</button>
+            <button type="button" class="tw-chip" data-delta="15" aria-label="Sumar 15 segundos">+15</button>
+            <button type="button" class="tw-chip tw-chip-skip" id="skipRestBtn">Saltar</button>
         </div>
     </div>
-
-    {% if grupos %}
-        <div class="tw-progress-wrap">
-            <div class="tw-progress-label" id="progressLabel">Serie 1 de 1 totales completadas</div>
-            <div class="tw-progress-bar"><span id="progressFill" style="width:0%;"></span></div>
-        </div>
-    {% endif %}
-
-    <button type="submit" name="guardar" value="1" class="tw-btn-ghost" id="guardarBtn">Guardar progreso</button>
-</form>
+</aside>
 
 <form method="post" action="{% url 'descartar_entrenamiento' sesion.pk %}" id="descartarForm" class="d-none" data-no-loading>
     {% csrf_token %}
@@ -113,126 +134,161 @@
     <div class="countdown-inner">
         <div class="countdown-number" id="countdownNumber">3</div>
         <div class="countdown-label" id="countdownLabel">Prepárate...</div>
-        <button type="button" class="btn btn-outline-light mt-4" id="countdownSkip">Saltar</button>
+        <button type="button" class="tw-btn-ghost mt-4" id="countdownSkip">Saltar</button>
     </div>
 </div>
 {% endblock %}
 
 {% block extra_head %}
 <style>
-    /* ---------- Barra superior ---------- */
-    .tw-topbar { display: flex; align-items: center; justify-content: space-between; padding: .25rem 0 1.4rem; flex-wrap: wrap; gap: .5rem; }
-    .tw-topbar-left { display: flex; align-items: center; gap: .7rem; }
+    /* Pantalla pensada para el celular en la mano, a veces con los dedos sudados:
+       todo lo que se toca mide 48px o más y los números se leen a un brazo de distancia. */
+    .tw-topbar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem 0 1rem; }
+    .tw-topbar-left { display: flex; align-items: center; gap: .75rem; min-width: 0; }
     .tw-icon-btn {
-        width: 38px; height: 38px; border-radius: .7rem; background: var(--surface); border: 1px solid var(--border);
-        color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        width: 48px; height: 48px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
+        color: var(--text); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.3rem;
     }
     .tw-icon-btn:hover { border-color: var(--primary); color: var(--primary); }
-    .tw-crono { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem; color: #fff; }
-    .tw-topbar-right { display: flex; align-items: center; gap: 1rem; }
-    .tw-link-btn { background: transparent; border: none; color: var(--muted); font-size: .85rem; font-weight: 600; padding: 0; }
-    .tw-link-btn:hover { color: #fff; }
-    .tw-link-danger { color: #f87171; }
+    .tw-crono { font-family: var(--font-display); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.5rem; line-height: 1; color: var(--text); }
+    .tw-crono-label { font-size: .8rem; color: var(--muted); max-width: 32vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tw-topbar-right { display: flex; align-items: center; gap: .25rem; }
+    .tw-link-btn {
+        min-height: 48px; padding: 0 .75rem; border-radius: 12px; background: transparent; border: none;
+        color: var(--text-2); font-size: .9rem; font-weight: 600;
+    }
+    .tw-link-btn:hover { background: var(--surface); color: var(--text); }
+    .tw-link-danger { color: var(--danger); }
     .tw-link-danger:hover { color: #fca5a5; }
 
-    /* ---------- Tarjeta central ---------- */
-    .tw-card {
-        max-width: 480px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border);
-        border-radius: 1.4rem; padding: 1.9rem 1.5rem 2.1rem; box-shadow: 0 20px 50px rgba(0,0,0,.4);
-        text-align: center;
-    }
-    .tw-badge {
-        display: inline-block; background: rgba(255,85,0,.16); color: var(--primary);
-        font-weight: 800; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase;
-        padding: .35rem .9rem; border-radius: 999px; margin-bottom: .6rem;
-    }
-    .tw-subhead { font-size: .8rem; color: var(--muted); font-weight: 600; margin-bottom: .5rem; }
-    .tw-title { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; color: #fff; font-size: clamp(1.4rem, 6vw, 2rem); line-height: 1.15; margin-bottom: .4rem; }
-    .tw-serieinfo { color: var(--muted); font-size: .95rem; margin-bottom: 1rem; }
+    .tw-progress-wrap { max-width: 520px; margin: 0 auto 1rem; }
+    .tw-progress-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+    .tw-progress-bar span { display: block; height: 100%; background: var(--primary); transition: width .4s ease; }
 
-    .tw-video-btn { background: transparent; border: none; color: var(--primary); font-size: .8rem; font-weight: 700; margin-bottom: 1rem; }
-    .tw-video-wrap { margin-bottom: 1.2rem; border-radius: 1rem; overflow: hidden; }
+    .tw-card {
+        max-width: 520px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border);
+        border-radius: 24px; padding: 1.5rem 1.25rem 1.5rem; text-align: center;
+    }
+    .tw-head { display: flex; justify-content: center; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .6rem; }
+    .tw-badge {
+        background: var(--primary-soft); color: #ff8a3d; font-weight: 700; font-size: .75rem; letter-spacing: .08em;
+        text-transform: uppercase; padding: .3rem .8rem; border-radius: 999px;
+    }
+    .tw-subhead { font-size: .85rem; color: var(--muted); font-weight: 600; }
+    .tw-title { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; color: var(--text); font-size: clamp(1.6rem, 7vw, 2.25rem); line-height: 1.1; margin: 0 0 .35rem; }
+    .tw-serieinfo { color: var(--text-2); font-size: 1rem; margin-bottom: .9rem; }
+
+    /* Puntos de series: tocables para corregir una serie ya hecha */
+    .tw-dots { display: flex; justify-content: center; gap: .25rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .tw-dot { width: 48px; height: 48px; border: none; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 12px; }
+    .tw-dot span {
+        width: 30px; height: 30px; border-radius: 999px; border: 2px solid var(--border-strong); color: var(--muted);
+        display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700;
+    }
+    .tw-dot.hecha span { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    .tw-dot.actual span { border-color: var(--primary); color: var(--text); box-shadow: 0 0 0 4px var(--primary-soft); }
+    .tw-dot:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    .tw-video-btn { min-height: 48px; padding: 0 1rem; background: transparent; border: none; color: #ff8a3d; font-size: .9rem; font-weight: 700; margin-bottom: .5rem; }
+    .tw-video-wrap { margin-bottom: 1rem; border-radius: 16px; overflow: hidden; }
 
     .set-panel { display: none; }
     .set-panel.set-panel-active { display: block; }
-    .tw-inputs { display: flex; gap: 1rem; justify-content: center; margin-bottom: .7rem; }
-    .tw-field { display: flex; flex-direction: column; gap: .5rem; font-size: .72rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-    .tw-field input {
-        width: 112px; text-align: center; font-size: 1.6rem; font-weight: 800; color: #fff;
-        background: var(--bg); border: 1px solid var(--border); border-radius: 1rem; padding: .7rem .5rem;
+
+    /* Stepper XXL: − [valor] + */
+    .tw-stepper { margin-bottom: 1rem; }
+    .tw-stepper-label { display: block; font-size: .8rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .4rem; }
+    .tw-stepper-row { display: grid; grid-template-columns: 72px 1fr 72px; gap: .6rem; align-items: stretch; }
+    .tw-step {
+        height: 72px; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface-2);
+        color: var(--text); font-size: 2rem; font-weight: 600; line-height: 1;
+        touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+        transition: transform .1s ease, background-color .15s ease;
     }
-    .tw-field input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(255,85,0,.2); }
-    .tw-previous { font-size: .8rem; color: var(--primary); margin-bottom: 1.3rem; font-weight: 600; }
+    .tw-step:active { transform: scale(.94); background: var(--primary-soft); border-color: var(--primary); }
+    .tw-step-input input {
+        width: 100%; height: 72px; text-align: center; font-family: var(--font-display); font-size: 2.6rem; font-weight: 600;
+        color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 18px; padding: 0 .25rem;
+        font-variant-numeric: tabular-nums; -moz-appearance: textfield;
+    }
+    .tw-step-input input::-webkit-outer-spin-button, .tw-step-input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .tw-step-input input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+    .tw-previous { font-size: .9rem; color: var(--text-2); margin: .25rem 0 1.25rem; }
+    .tw-previous i { color: var(--primary); }
     .tw-hidden-check { display: none; }
 
     .tw-btn-primary {
-        width: 100%; background: var(--primary); color: #fff; border: none; border-radius: 1rem;
-        padding: 1.1rem; font-weight: 800; font-size: 1.02rem; text-transform: uppercase; letter-spacing: .02em;
-        box-shadow: 0 10px 26px rgba(255,85,0,.35); transition: transform .12s ease, background-color .15s ease;
+        width: 100%; min-height: 64px; background: var(--primary); color: var(--on-primary); border: none; border-radius: 18px;
+        font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; text-transform: uppercase; letter-spacing: .04em;
+        touch-action: manipulation; transition: transform .12s ease, background-color .15s ease;
     }
-    .tw-btn-primary:hover { background: var(--primary-dark); color: #fff; }
+    .tw-btn-primary:hover { background: var(--primary-dark); color: var(--on-primary); }
     .tw-btn-primary:active { transform: scale(.98); }
-    .tw-btn-outline {
-        width: 100%; background: transparent; color: var(--primary); border: 2px solid var(--primary);
-        border-radius: 1rem; padding: .85rem; font-weight: 700; margin-top: .9rem; font-size: .95rem;
-    }
-    .tw-btn-outline:hover { background: rgba(255,85,0,.1); color: var(--primary); }
     .tw-btn-ghost {
-        background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: .7rem;
-        padding: .6rem 1.2rem; font-size: .85rem; font-weight: 600; max-width: 480px; margin: 1.1rem auto 0; display: block; width: 100%;
+        display: block; width: 100%; min-height: 48px; margin-top: .75rem; background: transparent; border: 1px solid var(--border);
+        color: var(--text-2); border-radius: 14px; font-size: .95rem; font-weight: 600;
     }
-    .tw-btn-ghost:hover { border-color: var(--primary); color: var(--primary); }
+    .tw-btn-ghost:hover { border-color: var(--primary); color: var(--text); }
 
-    /* ---------- Fase descanso ---------- */
-    .tw-rest-title { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; color: #fff; font-size: 1.3rem; margin-bottom: .4rem; }
-    .tw-rest-next { color: var(--muted); font-size: .9rem; margin-bottom: 1.6rem; min-height: 1.3em; }
-    .tw-ring-wrap { position: relative; width: 200px; height: 200px; margin: 0 auto 1.5rem; }
-    .tw-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
-    .tw-ring-bg { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 8; }
-    .tw-ring-fg { fill: none; stroke: var(--primary); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
-    .tw-rest-clock {
-        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-        font-family: "Courier New", ui-monospace, monospace; font-weight: 800; font-size: 2.5rem; color: #fff;
-        font-variant-numeric: tabular-nums;
+    /* Descanso flotante */
+    .tw-rest {
+        position: fixed; z-index: 1030; left: 50%; transform: translateX(-50%);
+        bottom: calc(16px + env(safe-area-inset-bottom)); width: min(520px, calc(100% - 32px));
+        display: flex; align-items: center; gap: 1rem; padding: .85rem 1rem;
+        background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 22px;
+        box-shadow: 0 18px 50px rgba(0,0,0,.55); animation: restIn .28s cubic-bezier(.2,.8,.2,1);
     }
-    .tw-chips { display: flex; gap: .6rem; justify-content: center; }
+    .tw-rest.d-none { display: none !important; }
+    @keyframes restIn { from { transform: translate(-50%, 24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    .tw-rest-ring { position: relative; width: 88px; height: 88px; flex-shrink: 0; }
+    .tw-rest-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .tw-ring-bg { fill: none; stroke: rgba(255,255,255,.1); stroke-width: 10; }
+    .tw-ring-fg { fill: none; stroke: var(--primary); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+    .tw-rest-clock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 600; font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--text); }
+    .tw-rest.ultimos .tw-rest-clock { color: var(--primary); }
+    .tw-rest-body { flex: 1; min-width: 0; }
+    .tw-rest-label { font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #ff8a3d; }
+    .tw-rest-next { font-size: .9rem; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: .45rem; }
+    .tw-chips { display: flex; gap: .4rem; }
     .tw-chip {
-        background: var(--bg); border: 1px solid var(--border); color: #fff; border-radius: .7rem;
-        padding: .5rem 1rem; font-weight: 700; font-size: .85rem;
+        flex: 1; min-height: 48px; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+        border-radius: 12px; font-weight: 700; font-size: .9rem; touch-action: manipulation;
     }
-    .tw-chip:hover { border-color: var(--primary); color: var(--primary); }
+    .tw-chip:active { border-color: var(--primary); }
+    .tw-chip-skip { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    body.descansando main { padding-bottom: 150px; }
 
-    .tw-summary-time {
-        font-family: var(--font-display); font-weight: 900; font-size: 3rem; color: var(--primary);
-        margin: .5rem 0 1rem; font-variant-numeric: tabular-nums;
-    }
+    .tw-summary-icon { font-size: 2.5rem; color: var(--primary); margin-bottom: .25rem; }
+    .tw-rest-title { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; color: var(--text); font-size: 1.5rem; margin: 0; }
+    .tw-summary-time { font-family: var(--font-display); font-weight: 700; font-size: 3.5rem; color: var(--primary); margin: .25rem 0; font-variant-numeric: tabular-nums; }
+    .tw-summary-sub { color: var(--text-2); margin-bottom: 1.5rem; }
 
-    .tw-progress-wrap { max-width: 480px; margin: 1.4rem auto 0; }
-    .tw-progress-label { font-size: .78rem; color: var(--muted); text-align: center; margin-bottom: .4rem; }
-    .tw-progress-bar { height: 6px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
-    .tw-progress-bar span { display: block; height: 100%; background: var(--primary); transition: width .4s ease; }
-
-    .countdown-overlay {
-        position: fixed; inset: 0; z-index: 2000; background: rgba(5,5,6,.94);
-        display: flex; align-items: center; justify-content: center;
-    }
+    .countdown-overlay { position: fixed; inset: 0; z-index: 2000; background: rgba(5,5,6,.94); display: flex; align-items: center; justify-content: center; }
     .countdown-overlay.d-none { display: none !important; }
-    .countdown-inner { text-align: center; }
-    .countdown-number {
-        font-family: var(--font-display); font-size: 7rem; font-weight: 800; color: var(--primary);
-        line-height: 1; min-width: 4ch;
-    }
+    .countdown-inner { text-align: center; width: min(280px, calc(100% - 32px)); }
+    .countdown-number { font-family: var(--font-display); font-size: 7rem; font-weight: 700; color: var(--primary); line-height: 1; }
     .countdown-number.countdown-pop { animation: countdownPop .5s ease; }
     @keyframes countdownPop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); } }
     .countdown-label { font-size: 1.1rem; color: var(--text); text-transform: uppercase; letter-spacing: .05em; margin-top: .5rem; }
     body.countdown-active { overflow: hidden; }
+
+    @media (min-width: 768px) {
+        .tw-card { padding: 2rem 2rem 2rem; }
+        .tw-stepper-row { grid-template-columns: 80px 1fr 80px; }
+        .tw-step, .tw-step-input input { height: 80px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .tw-rest, .countdown-number.countdown-pop { animation: none; }
+        .tw-step, .tw-btn-primary, .tw-progress-bar span, .tw-ring-fg { transition: none; }
+    }
 </style>
 {% endblock %}
 
 {% block extra_js %}
 <script>
 (function () {
-    /* ---------- Web Audio beeps (sin archivos externos) ---------- */
+    /* ---------- Pitidos con Web Audio (sin archivos externos) ---------- */
     var audioCtx = null;
     function getAudioCtx() {
         var Ctx = window.AudioContext || window.webkitAudioContext;
@@ -270,32 +326,30 @@ window.cronoPausado = false;
     function actualizar() {
         if (window.cronoPausado) return;
         var segundos = Math.max(0, Math.floor((Date.now() - inicio - offsetPausaMs) / 1000));
-        var m = Math.floor(segundos / 60).toString().padStart(2, '0');
+        var h = Math.floor(segundos / 3600);
+        var m = Math.floor((segundos % 3600) / 60).toString().padStart(2, '0');
         var s = (segundos % 60).toString().padStart(2, '0');
-        el.textContent = m + ':' + s;
+        el.textContent = (h ? h + ':' : '') + m + ':' + s;
     }
     actualizar();
     setInterval(actualizar, 1000);
 
-    if (pauseBtn) {
-        pauseBtn.addEventListener('click', function () {
-            window.cronoPausado = !window.cronoPausado;
-            pauseBtn.innerHTML = window.cronoPausado ? '<i class="bi bi-play-fill"></i>' : '<i class="bi bi-pause-fill"></i>';
-            if (window.cronoPausado) {
-                pausadoDesde = Date.now();
-            } else {
-                offsetPausaMs += Date.now() - pausadoDesde;
-                actualizar();
-            }
-        });
-    }
+    pauseBtn.addEventListener('click', function () {
+        window.cronoPausado = !window.cronoPausado;
+        pauseBtn.innerHTML = window.cronoPausado ? '<i class="bi bi-play-fill" aria-hidden="true"></i>' : '<i class="bi bi-pause-fill" aria-hidden="true"></i>';
+        if (window.cronoPausado) {
+            pausadoDesde = Date.now();
+        } else {
+            offsetPausaMs += Date.now() - pausadoDesde;
+            actualizar();
+        }
+    });
 })();
 
 (function () {
     /* ---------- Cuenta regresiva inicial 3-2-1 ---------- */
     var overlay = document.getElementById('countdownOverlay');
-    if (!overlay) return;
-    if (overlay.dataset.yaEmpezado === '1') return;
+    if (!overlay || overlay.dataset.yaEmpezado === '1') return;
 
     var numberEl = document.getElementById('countdownNumber');
     var labelEl = document.getElementById('countdownLabel');
@@ -303,16 +357,17 @@ window.cronoPausado = false;
         { texto: '3', freq: 440, dur: 120 },
         { texto: '2', freq: 440, dur: 120 },
         { texto: '1', freq: 440, dur: 120 },
-        { texto: '¡A entrenar!', freq: 880, dur: 320 },
+        { texto: '¡Vamos!', freq: 880, dur: 320 },
     ];
-    var idx = 0;
+    var idx = 0, cerrado = false;
 
     function cerrar() {
+        cerrado = true;
         overlay.classList.add('d-none');
         document.body.classList.remove('countdown-active');
     }
-
     function paso() {
+        if (cerrado) return;
         if (idx >= secuencia.length) { cerrar(); return; }
         var item = secuencia[idx];
         numberEl.textContent = item.texto;
@@ -332,228 +387,242 @@ window.cronoPausado = false;
 })();
 
 (function () {
-    /* ---------- Secuencia guiada: ejecutando serie -> descanso -> siguiente ---------- */
+    /* ---------- Steppers − / + ---------- */
+    // El peso llega como "60.00": se muestra limpio ("60", "62.5").
+    document.querySelectorAll('.tw-step-input input').forEach(function (input) {
+        var n = parseFloat(input.value);
+        if (!isNaN(n)) input.value = String(n);
+    });
+    function ajustar(input, delta) {
+        var actual = parseFloat((input.value || '0').replace(',', '.')) || 0;
+        var nuevo = Math.max(0, Math.round((actual + delta) * 100) / 100);
+        input.value = String(nuevo);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    document.querySelectorAll('.tw-step').forEach(function (btn) {
+        var timer = null, repetir = null;
+        var input = btn.closest('.set-panel').querySelector('input[name$="-' + btn.dataset.campo + '"]');
+        var delta = parseFloat(btn.dataset.delta);
+        function parar() { clearTimeout(timer); clearInterval(repetir); timer = repetir = null; }
+        btn.addEventListener('click', function (e) {
+            if (e.detail === 0) ajustar(input, delta); /* teclado: Enter/Espacio */
+        });
+        // Mantener apretado repite el ajuste, útil para subir varios kilos de una vez.
+        btn.addEventListener('pointerdown', function (e) {
+            if (e.button !== 0) return;
+            ajustar(input, delta);
+            if (navigator.vibrate) { try { navigator.vibrate(8); } catch (err) {} }
+            timer = setTimeout(function () { repetir = setInterval(function () { ajustar(input, delta); }, 110); }, 450);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, parar); });
+    });
+})();
+
+(function () {
+    /* ---------- Secuencia guiada: serie -> descanso flotante (con la siguiente serie visible) -> ... ---------- */
     var paneles = Array.prototype.slice.call(document.querySelectorAll('.set-panel'));
     if (!paneles.length) return;
 
     var STORAGE_KEY = 'entrenoEstado_{{ sesion.pk }}';
-    var RADIO = 54, CIRCUNFERENCIA = 2 * Math.PI * RADIO;
+    var RADIO = 52, CIRCUNFERENCIA = 2 * Math.PI * RADIO;
     var ringFg = document.getElementById('ringFg');
-    if (ringFg) { ringFg.style.strokeDasharray = CIRCUNFERENCIA; ringFg.style.strokeDashoffset = 0; }
+    ringFg.style.strokeDasharray = CIRCUNFERENCIA;
+    ringFg.style.strokeDashoffset = 0;
 
     var idx = 0;
-    var fase = 'trabajo'; // 'trabajo' | 'descanso' | 'resumen'
-    var descansoTotal = 0, descansoRestante = 0;
-    var descansoInterval = null, descansoSonoFinal = false;
+    var descansando = false;
+    var descansoTotal = 0, descansoRestante = 0, descansoInterval = null;
 
     var phaseWork = document.getElementById('phaseWork');
-    var phaseRest = document.getElementById('phaseRest');
     var phaseSummary = document.getElementById('phaseSummary');
+    var restDock = document.getElementById('restDock');
 
     function panelActual() { return paneles[idx]; }
-    function panelSiguiente() { return paneles[idx + 1]; }
+    function hecha(p) { return p.querySelector('.set-check').checked; }
     function fmt(seg) {
         seg = Math.max(0, seg);
-        var m = Math.floor(seg / 60).toString().padStart(2, '0');
-        var s = (seg % 60).toString().padStart(2, '0');
-        return m + ':' + s;
+        return Math.floor(seg / 60).toString().padStart(2, '0') + ':' + (seg % 60).toString().padStart(2, '0');
     }
 
     function guardarEstado() {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                idx: idx, fase: fase, descansoRestante: descansoRestante, descansoTotal: descansoTotal, ts: Date.now(),
+                idx: idx, descansando: descansando, descansoRestante: descansoRestante, descansoTotal: descansoTotal, ts: Date.now(),
             }));
         } catch (e) { /* no crítico */ }
     }
-    function borrarEstado() {
-        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-    }
+    function borrarEstado() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} }
 
     function actualizarProgreso() {
-        var total = paneles.length;
-        var hechas = paneles.filter(function (p) { return p.querySelector('.set-check').checked; }).length;
-        var label = document.getElementById('progressLabel');
+        var hechas = paneles.filter(hecha).length;
         var fill = document.getElementById('progressFill');
-        if (label) label.textContent = 'Serie ' + hechas + ' de ' + total + ' totales completadas';
-        if (fill) fill.style.width = (total ? (hechas / total * 100) : 0) + '%';
+        if (fill) fill.style.width = (hechas / paneles.length * 100) + '%';
     }
 
-    function mostrarPanel(panel) {
-        paneles.forEach(function (p) { p.classList.toggle('set-panel-active', p === panel); });
+    function renderDots(panel) {
+        var cont = document.getElementById('tcDots');
+        var mismos = paneles.filter(function (p) { return p.dataset.ejercicioIndex === panel.dataset.ejercicioIndex; });
+        cont.innerHTML = '';
+        mismos.forEach(function (p) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'tw-dot' + (hecha(p) ? ' hecha' : '') + (p === panel ? ' actual' : '');
+            b.setAttribute('aria-label', 'Serie ' + p.dataset.serie + (hecha(p) ? ', hecha' : '') + (p === panel ? ', actual' : ''));
+            if (p === panel) b.setAttribute('aria-current', 'step');
+            b.innerHTML = '<span>' + (hecha(p) ? '<i class="bi bi-check-lg" aria-hidden="true"></i>' : p.dataset.serie) + '</span>';
+            b.addEventListener('click', function () { irA(paneles.indexOf(p)); });
+            cont.appendChild(b);
+        });
     }
 
     function renderTrabajo() {
         var panel = panelActual();
-        mostrarPanel(panel);
+        paneles.forEach(function (p) { p.classList.toggle('set-panel-active', p === panel); });
         document.getElementById('tcBadge').textContent = panel.dataset.zona;
         document.getElementById('tcExercisePos').textContent = 'Ejercicio ' + panel.dataset.ejercicioIndex + ' de ' + panel.dataset.ejerciciosTotal;
         document.getElementById('tcTitle').textContent = panel.dataset.ejercicio;
         var info = 'Serie ' + panel.dataset.serie + ' de ' + panel.dataset.totalSeries;
-        if (panel.dataset.repsObjetivo) info += ' • Meta: ' + panel.dataset.repsObjetivo + ' reps';
+        if (panel.dataset.repsObjetivo) info += ' · Meta ' + panel.dataset.repsObjetivo + ' reps';
         document.getElementById('tcSerieInfo').textContent = info;
+        document.getElementById('finishSetLabel').textContent = hecha(panel) ? 'Guardar cambio' : 'Serie lista';
+        renderDots(panel);
 
         var videoBtn = document.getElementById('videoBtn');
         var videoFrame = document.getElementById('videoFrame');
-        var videoWrap = document.getElementById('videoWrap');
         if (panel.dataset.video) {
             videoBtn.classList.remove('d-none');
-            videoFrame.src = panel.dataset.video;
+            if (videoFrame.getAttribute('src') !== panel.dataset.video) videoFrame.src = panel.dataset.video;
         } else {
             videoBtn.classList.add('d-none');
             videoFrame.src = '';
-            videoWrap.classList.remove('show');
+            document.getElementById('videoWrap').classList.remove('show');
         }
 
         phaseWork.classList.remove('d-none');
-        phaseRest.classList.add('d-none');
         phaseSummary.classList.add('d-none');
         actualizarProgreso();
     }
 
-    function renderDescanso() {
-        var sig = panelSiguiente();
-        var next = document.getElementById('restNext');
-        next.textContent = sig
-            ? 'A continuación: ' + sig.dataset.ejercicio + ' (Serie ' + sig.dataset.serie + ')'
-            : 'Última serie de la rutina';
-        actualizarRing();
-        phaseWork.classList.add('d-none');
-        phaseRest.classList.remove('d-none');
-        phaseSummary.classList.add('d-none');
-    }
-
     function actualizarRing() {
         document.getElementById('restClock').textContent = fmt(descansoRestante);
-        if (ringFg && descansoTotal > 0) {
+        restDock.classList.toggle('ultimos', descansoRestante <= 3);
+        if (descansoTotal > 0) {
             var proporcion = Math.max(0, Math.min(1, descansoRestante / descansoTotal));
             ringFg.style.strokeDashoffset = CIRCUNFERENCIA * (1 - proporcion);
         }
     }
 
-    function iniciarDescanso() {
-        var panel = panelActual();
-        fase = 'descanso';
-        descansoTotal = parseInt(panel.dataset.descanso, 10) || 60;
-        descansoRestante = descansoTotal;
-        descansoSonoFinal = false;
-        renderDescanso();
-        if (descansoInterval) clearInterval(descansoInterval);
-        descansoInterval = setInterval(tickDescanso, 1000);
+    function abrirDescanso(total, restante) {
+        descansando = true;
+        descansoTotal = total;
+        descansoRestante = restante;
+        var p = panelActual();
+        document.getElementById('restNext').textContent = 'Sigue: ' + p.dataset.ejercicio + ' · serie ' + p.dataset.serie;
+        actualizarRing();
+        restDock.classList.remove('d-none');
+        document.body.classList.add('descansando');
+        clearInterval(descansoInterval);
+        descansoInterval = setInterval(tick, 1000);
         guardarEstado();
     }
 
-    function tickDescanso() {
+    function cerrarDescanso() {
+        descansando = false;
+        clearInterval(descansoInterval);
+        descansoInterval = null;
+        restDock.classList.add('d-none');
+        document.body.classList.remove('descansando');
+        guardarEstado();
+    }
+
+    function tick() {
         descansoRestante -= 1;
-        if (descansoRestante === 3 || descansoRestante === 2 || descansoRestante === 1) {
+        if (descansoRestante >= 1 && descansoRestante <= 3) {
             window.beep(440, 110);
-        } else if (descansoRestante <= 0 && !descansoSonoFinal) {
+        } else if (descansoRestante <= 0) {
             window.beep(880, 320);
-            descansoSonoFinal = true;
             if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
         }
         actualizarRing();
+        if (descansoRestante <= 0) { cerrarDescanso(); return; }
         guardarEstado();
-        if (descansoRestante <= 0) {
-            clearInterval(descansoInterval);
-            descansoInterval = null;
-            avanzar();
-        }
     }
 
-    function avanzar() {
-        if (idx < paneles.length - 1) {
-            idx++;
-            fase = 'trabajo';
-            renderTrabajo();
-            guardarEstado();
-        } else {
-            mostrarResumen();
-        }
+    function siguientePendiente(desde) {
+        for (var i = desde + 1; i < paneles.length; i++) if (!hecha(paneles[i])) return i;
+        for (var j = 0; j < paneles.length; j++) if (!hecha(paneles[j])) return j;
+        return -1;
+    }
+
+    function irA(i) {
+        cerrarDescanso();
+        idx = i;
+        renderTrabajo();
+        guardarEstado();
     }
 
     function mostrarResumen() {
-        if (descansoInterval) { clearInterval(descansoInterval); descansoInterval = null; }
-        fase = 'resumen';
+        cerrarDescanso();
         phaseWork.classList.add('d-none');
-        phaseRest.classList.add('d-none');
         phaseSummary.classList.remove('d-none');
         document.getElementById('summaryTime').textContent = document.getElementById('cronometro').textContent;
-        var hechas = paneles.filter(function (p) { return p.querySelector('.set-check').checked; }).length;
-        document.getElementById('summarySeries').textContent = hechas + ' de ' + paneles.length + ' series completadas';
+        document.getElementById('summarySeries').textContent = paneles.filter(hecha).length + ' de ' + paneles.length + ' series completadas';
         actualizarProgreso();
         borrarEstado();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     document.getElementById('finishSetBtn').addEventListener('click', function () {
-        var check = panelActual().querySelector('.set-check');
-        if (!check.checked) check.checked = true;
-        iniciarDescanso();
+        var panel = panelActual();
+        var yaEstaba = hecha(panel);
+        panel.querySelector('.set-check').checked = true;
+        var sig = siguientePendiente(idx);
+        if (sig === -1) { mostrarResumen(); return; }
+        idx = sig;
+        renderTrabajo();
+        // Corregir una serie ya hecha no dispara otro descanso.
+        if (yaEstaba) { cerrarDescanso(); return; }
+        var segundos = parseInt(panel.dataset.descanso, 10) || 60;
+        abrirDescanso(segundos, segundos);
     });
-    document.getElementById('skipRestBtn').addEventListener('click', function () {
-        if (descansoInterval) { clearInterval(descansoInterval); descansoInterval = null; }
-        avanzar();
-    });
-    document.querySelectorAll('.tw-chip').forEach(function (chip) {
+    document.getElementById('skipRestBtn').addEventListener('click', cerrarDescanso);
+    document.querySelectorAll('.tw-chip[data-delta]').forEach(function (chip) {
         chip.addEventListener('click', function () {
-            var delta = parseInt(chip.dataset.delta, 10) || 0;
-            descansoRestante = Math.max(0, descansoRestante + delta);
+            descansoRestante = Math.max(1, descansoRestante + (parseInt(chip.dataset.delta, 10) || 0));
             if (descansoRestante > descansoTotal) descansoTotal = descansoRestante;
             actualizarRing();
             guardarEstado();
         });
     });
-    document.getElementById('volverBtn').addEventListener('click', function () {
-        document.getElementById('guardarBtn').click();
-    });
+    document.getElementById('volverSerieBtn').addEventListener('click', function () { irA(paneles.length - 1); });
+    document.getElementById('volverBtn').addEventListener('click', function () { document.getElementById('guardarBtn').click(); });
     document.getElementById('descartarBtn').addEventListener('click', function () {
-        if (confirm('¿Descartar este entrenamiento sin guardar?')) {
-            document.getElementById('descartarForm').submit();
-        }
+        if (confirm('¿Descartar este entrenamiento sin guardar?')) document.getElementById('descartarForm').submit();
     });
 
-    /* Restaurar si el usuario recargó la página o cambió de pestaña sin querer */
+    /* Restaurar si recargó la página o cambió de pestaña sin querer */
     (function restaurar() {
-        var raw = null;
-        try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) {}
         var estado = null;
-        if (raw) { try { estado = JSON.parse(raw); } catch (e) { estado = null; } }
+        try { estado = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { estado = null; }
 
-        var primeraPendiente = paneles.findIndex(function (p) { return !p.querySelector('.set-check').checked; });
+        var primeraPendiente = paneles.findIndex(function (p) { return !hecha(p); });
         if (primeraPendiente === -1) { idx = paneles.length - 1; renderTrabajo(); return; }
 
-        if (estado && typeof estado.idx === 'number' && estado.idx === primeraPendiente && estado.fase === 'descanso') {
-            idx = estado.idx;
-            descansoTotal = estado.descansoTotal || (parseInt(panelActual().dataset.descanso, 10) || 60);
-            var transcurrido = Math.floor((Date.now() - estado.ts) / 1000);
-            descansoRestante = Math.max(0, (estado.descansoRestante || 0) - transcurrido);
-            fase = 'descanso';
-            if (descansoRestante <= 0) {
-                avanzar();
-            } else {
-                descansoSonoFinal = false;
-                renderDescanso();
-                if (descansoInterval) clearInterval(descansoInterval);
-                descansoInterval = setInterval(tickDescanso, 1000);
-                guardarEstado();
-            }
-        } else {
-            idx = primeraPendiente;
-            fase = 'trabajo';
-            renderTrabajo();
-            guardarEstado();
+        idx = primeraPendiente;
+        renderTrabajo();
+        if (estado && estado.idx === primeraPendiente && estado.descansando) {
+            var restante = (estado.descansoRestante || 0) - Math.floor((Date.now() - estado.ts) / 1000);
+            if (restante > 0) { abrirDescanso(estado.descansoTotal || restante, restante); return; }
         }
+        guardarEstado();
     })();
 })();
 
 (function () {
     /* ---------- Evitar que la pantalla se apague durante el entrenamiento ---------- */
-    var wakeLock = null;
     function pedirWakeLock() {
         if (!('wakeLock' in navigator)) return;
-        navigator.wakeLock.request('screen').then(function (lock) {
-            wakeLock = lock;
-        }).catch(function () { /* no crítico: algunos navegadores lo bloquean sin gesto reciente */ });
+        navigator.wakeLock.request('screen').catch(function () { /* algunos navegadores lo bloquean sin gesto reciente */ });
     }
     pedirWakeLock();
     document.addEventListener('visibilitychange', function () {

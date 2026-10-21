@@ -802,8 +802,8 @@ class SerieRegistradaForm(forms.ModelForm):
         model = SerieRegistrada
         fields = ["peso", "repeticiones", "completada"]
         widgets = {
-            "peso": forms.NumberInput(attrs={"class": "form-control form-control-sm", "step": "0.5", "min": "0"}),
-            "repeticiones": forms.NumberInput(attrs={"class": "form-control form-control-sm", "min": "0"}),
+            "peso": forms.NumberInput(attrs={"class": "form-control form-control-sm", "step": "0.5", "min": "0", "inputmode": "decimal"}),
+            "repeticiones": forms.NumberInput(attrs={"class": "form-control form-control-sm", "min": "0", "inputmode": "numeric"}),
             "completada": forms.CheckboxInput(attrs={"class": "form-check-input set-check"}),
         }
 
