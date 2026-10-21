@@ -15,6 +15,7 @@ from .models import (
     PerfilKinesiologo,
     SaldoSesionesKinesiologia,
     SesionKinesiologia,
+    CompraTienda,
     PedidoProducto,
     Plan,
     Producto,
@@ -103,6 +104,19 @@ class ProductoAdmin(admin.ModelAdmin):
 class PedidoProductoAdmin(admin.ModelAdmin):
     list_display = ["usuario", "producto", "cantidad", "fecha_solicitud", "estado"]
     list_filter = ["estado"]
+
+
+class PedidoProductoInline(admin.TabularInline):
+    model = PedidoProducto
+    fields = ["producto", "cantidad", "precio_unitario"]
+    extra = 0
+
+
+@admin.register(CompraTienda)
+class CompraTiendaAdmin(admin.ModelAdmin):
+    list_display = ["pk", "usuario", "fecha", "total", "metodo", "estado"]
+    list_filter = ["estado", "metodo"]
+    inlines = [PedidoProductoInline]
 
 
 @admin.register(ServicioAdicional)

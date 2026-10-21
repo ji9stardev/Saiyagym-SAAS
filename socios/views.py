@@ -1,6 +1,7 @@
 import calendar
 import json
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 import mercadopago
 from django.conf import settings
@@ -58,6 +59,7 @@ from .forms import (
 )
 from .models import (
     Cita,
+    CompraTienda,
     ConfiguracionSitio,
     Consejo,
     ContratacionServicio,
@@ -384,6 +386,12 @@ def _confirmar_pago_mercadopago(payment_id):
     pago_id = info.get("external_reference")
     if not pago_id:
         return
+    if str(pago_id).startswith("tienda-"):
+        compra_id = str(pago_id)[len("tienda-"):]
+        compra = CompraTienda.objects.filter(pk=compra_id).first() if compra_id.isdigit() else None
+        if compra:
+            _registrar_pago_compra(compra, payment_id, info.get("status"))
+        return
     try:
         pago = Pago.objects.get(pk=pago_id)
     except (Pago.DoesNotExist, ValueError):
@@ -408,7 +416,11 @@ class PagoMercadoPagoView(LoginRequiredMixin, PagoAccessMixin, View):
         if not (public_key and _mercadopago_token()):
             messages.warning(request, "El pago con débito o crédito todavía no está disponible. Elige efectivo o transferencia.")
             return redirect("seleccionar_pago", pk=pago.pk)
-        return render(request, self.template_name, {"pago": pago, "mercadopago_public_key": public_key})
+        return render(request, self.template_name, {
+            "mercadopago_public_key": public_key, "mp_monto": pago.monto,
+            "mp_detalle": pago.membresia.plan.nombre, "mp_email": pago.membresia.usuario.email,
+            "mp_procesar_url": reverse("pago_mercadopago_procesar", args=[pago.pk]), "mp_exito_url": reverse("mi_cuenta"),
+        })
 
 
 class PagoMercadoPagoProcesarView(LoginRequiredMixin, PagoAccessMixin, View):
@@ -621,7 +633,7 @@ class DashboardView(AdminRequiredMixin, TemplateView):
                 .exclude(comprobante="")
                 .select_related("membresia__usuario")
                 .order_by("-id"),
-                "pedidos_pendientes": PedidoProducto.objects.filter(estado=PedidoProducto.Estado.SOLICITADO).count(),
+                "pedidos_pendientes": CompraTienda.objects.filter(estado__in=[CompraTienda.Estado.PAGADA, CompraTienda.Estado.PAGA_AL_RETIRAR]).count(),
                 "contrataciones_pendientes": ContratacionServicio.objects.filter(
                     estado=ContratacionServicio.Estado.SOLICITADO
                 ).count(),
@@ -1405,22 +1417,113 @@ class ProductoDeleteView(BaseDeleteView):
 
 
 class PedidoProductoListView(AdminRequiredMixin, ListView):
-    model = PedidoProducto
+    """Compras de la tienda online; por defecto, las que faltan por entregar."""
+
+    model = CompraTienda
     template_name = "socios/pedido_list.html"
-    context_object_name = "pedidos"
+    context_object_name = "compras"
     paginate_by = 25
+    FILTROS = [("por_entregar", "Por entregar"), ("pendiente_pago", "Esperando pago"),
+               ("entregada", "Entregadas"), ("cancelada", "Canceladas"), ("todas", "Todas")]
+
+    def _filtro(self):
+        filtro = self.request.GET.get("estado", "por_entregar")
+        return filtro if filtro in dict(self.FILTROS) else "por_entregar"
 
     def get_queryset(self):
-        return PedidoProducto.objects.select_related("usuario", "producto").order_by("-fecha_solicitud")
+        qs = CompraTienda.objects.select_related("usuario").prefetch_related("items__producto")
+        filtro = self._filtro()
+        if filtro == "por_entregar":
+            qs = qs.filter(estado__in=[CompraTienda.Estado.PAGADA, CompraTienda.Estado.PAGA_AL_RETIRAR])
+        elif filtro != "todas":
+            qs = qs.filter(estado=filtro)
+        return qs.order_by("-fecha")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update({"filtro": self._filtro(), "filtros": self.FILTROS})
+        return context
 
 
 class PedidoProductoMarcarEntregadoView(AdminRequiredMixin, View):
+    """Entrega una compra. Si se pagaba al retirar, al entregarla queda pagada."""
+
     def post(self, request, pk):
-        pedido = get_object_or_404(PedidoProducto, pk=pk)
-        pedido.estado = PedidoProducto.Estado.ENTREGADO
-        pedido.save()
-        messages.success(request, "Pedido marcado como entregado.")
+        compra = get_object_or_404(CompraTienda, pk=pk)
+        if compra.por_entregar:
+            if compra.estado == CompraTienda.Estado.PAGA_AL_RETIRAR:
+                compra.fecha_pago = timezone.now()
+            compra.estado = CompraTienda.Estado.ENTREGADA
+            compra.save(update_fields=["estado", "fecha_pago"])
+            compra.items.update(estado=PedidoProducto.Estado.ENTREGADO)
+            messages.success(request, f"Compra #{compra.pk} entregada.")
         return redirect("pedido_list")
+
+
+class CompraCancelarView(LoginRequiredMixin, View):
+    """El socio cancela una compra que aún no paga; el admin, cualquiera sin entregar.
+    El stock reservado vuelve a la tienda."""
+
+    login_url = reverse_lazy("login")
+
+    def post(self, request, pk):
+        es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
+        filtros = {"pk": pk} if es_admin else {"pk": pk, "usuario": request.user}
+        compra = get_object_or_404(CompraTienda, **filtros)
+        cancelables = [CompraTienda.Estado.PENDIENTE_PAGO, CompraTienda.Estado.PAGA_AL_RETIRAR]
+        if es_admin:
+            cancelables.append(CompraTienda.Estado.PAGADA)
+        if compra.estado in cancelables:
+            with transaction.atomic():
+                compra.devolver_stock()
+                compra.estado = CompraTienda.Estado.CANCELADA
+                compra.save(update_fields=["estado"])
+                compra.items.update(estado=PedidoProducto.Estado.CANCELADO)
+            messages.success(request, f"Compra #{compra.pk} cancelada.")
+        else:
+            messages.error(request, "Esta compra ya no se puede cancelar.")
+        return redirect("pedido_list" if es_admin else reverse("tienda") + "?tab=compras")
+
+
+# ---------- Tienda online del socio ----------
+
+CARRITO_SESION = "carrito"
+
+
+def _carrito(request):
+    """Lee el carrito de la sesión: lista de {producto, cantidad, subtotal}, total y unidades.
+    Quita productos inactivos y ajusta las cantidades al stock disponible."""
+    crudo = request.session.get(CARRITO_SESION, {})
+    productos = Producto.objects.filter(pk__in=[int(k) for k in crudo if str(k).isdigit()], activo=True)
+    lineas, limpio = [], {}
+    for producto in productos:
+        cantidad = min(int(crudo.get(str(producto.pk), 0)), producto.stock)
+        if cantidad > 0:
+            lineas.append({"producto": producto, "cantidad": cantidad, "subtotal": producto.precio * cantidad})
+            limpio[str(producto.pk)] = cantidad
+    if limpio != crudo:
+        request.session[CARRITO_SESION] = limpio
+    total = sum((linea["subtotal"] for linea in lineas), Decimal("0"))
+    return lineas, total, sum(linea["cantidad"] for linea in lineas)
+
+
+def _registrar_pago_compra(compra, payment_id, estado_mp):
+    """Guarda el resultado de Mercado Pago en la compra; si se aprobó, descuenta el stock."""
+    with transaction.atomic():
+        compra = CompraTienda.objects.select_for_update().get(pk=compra.pk)
+        compra.mercadopago_payment_id = str(payment_id or "")
+        campos = ["mercadopago_payment_id"]
+        if estado_mp == "approved" and compra.estado == CompraTienda.Estado.PENDIENTE_PAGO:
+            compra.descontar_stock()
+            compra.estado = CompraTienda.Estado.PAGADA
+            compra.fecha_pago = timezone.now()
+            campos += ["estado", "fecha_pago"]
+        compra.save(update_fields=campos)
+    return compra
+
+
+def _clp(monto):
+    return f"{monto:,.0f}".replace(",", ".")
 
 
 class TiendaView(LoginRequiredMixin, TemplateView):
@@ -1429,19 +1532,147 @@ class TiendaView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["productos"] = Producto.objects.filter(activo=True)
-        context["mis_pedidos"] = PedidoProducto.objects.filter(usuario=self.request.user).select_related("producto")[:10]
+        lineas, total, unidades = _carrito(self.request)
+        context.update({
+            "productos": Producto.objects.filter(activo=True),
+            "en_carrito": {linea["producto"].pk: linea["cantidad"] for linea in lineas},
+            "carrito_total": total, "carrito_unidades": unidades,
+            "mis_compras": CompraTienda.objects.filter(usuario=self.request.user).prefetch_related("items__producto")[:10],
+            "tab": "compras" if self.request.GET.get("tab") == "compras" else "productos",
+        })
         return context
 
 
-class SolicitarProductoView(LoginRequiredMixin, View):
+class CarritoActualizarView(LoginRequiredMixin, View):
+    """Suma, resta o quita un producto del carrito. Responde JSON al fetch de la tienda."""
+
     login_url = reverse_lazy("login")
 
     def post(self, request, pk):
         producto = get_object_or_404(Producto, pk=pk, activo=True)
-        PedidoProducto.objects.create(usuario=request.user, producto=producto)
-        messages.success(request, f"Solicitaste \"{producto.nombre}\". El administrador se pondrá en contacto contigo.")
-        return redirect("tienda")
+        carrito = request.session.get(CARRITO_SESION, {})
+        actual = int(carrito.get(str(pk), 0))
+        accion = request.POST.get("accion", "sumar")
+        nueva = {"sumar": actual + 1, "restar": actual - 1, "quitar": 0}.get(accion, actual)
+        nueva = max(0, min(nueva, producto.stock))
+        if nueva:
+            carrito[str(pk)] = nueva
+        else:
+            carrito.pop(str(pk), None)
+        request.session[CARRITO_SESION] = carrito
+        aviso = "No queda más stock de este producto." if accion == "sumar" and nueva == actual else ""
+        if request.headers.get("Accept") == "application/json":
+            _, total, unidades = _carrito(request)
+            return JsonResponse({"cantidad": nueva, "unidades": unidades, "total": _clp(total), "aviso": aviso})
+        if aviso:
+            messages.warning(request, aviso)
+        return redirect("carrito" if request.POST.get("volver") == "carrito" else "tienda")
+
+
+class CarritoView(LoginRequiredMixin, View):
+    """Resumen del carrito y elección del medio de pago."""
+
+    login_url = reverse_lazy("login")
+    template_name = "socios/carrito.html"
+
+    def get(self, request):
+        lineas, total, unidades = _carrito(request)
+        return render(request, self.template_name, {
+            "lineas": lineas, "total": total, "unidades": unidades,
+            "mercadopago_disponible": bool(_mercadopago_public_key() and _mercadopago_token()),
+        })
+
+    def post(self, request):
+        lineas, total, _ = _carrito(request)
+        metodo = request.POST.get("metodo")
+        if not lineas:
+            messages.warning(request, "Tu carrito está vacío.")
+            return redirect("tienda")
+        if metodo not in CompraTienda.Metodo.values:
+            messages.error(request, "Elige cómo quieres pagar.")
+            return redirect("carrito")
+        if metodo == CompraTienda.Metodo.MERCADO_PAGO and not (_mercadopago_public_key() and _mercadopago_token()):
+            messages.error(request, "El pago con tarjeta no está disponible por ahora. Elige pagar al retirar.")
+            return redirect("carrito")
+        with transaction.atomic():
+            compra = CompraTienda.objects.create(usuario=request.user, total=total, metodo=metodo)
+            PedidoProducto.objects.bulk_create([
+                PedidoProducto(usuario=request.user, compra=compra, producto=linea["producto"],
+                               cantidad=linea["cantidad"], precio_unitario=linea["producto"].precio)
+                for linea in lineas
+            ])
+            if metodo == CompraTienda.Metodo.AL_RETIRAR:
+                if not compra.descontar_stock():
+                    transaction.set_rollback(True)
+                    messages.error(request, "Uno de los productos se quedó sin stock. Revisa tu carrito.")
+                    return redirect("carrito")
+                compra.estado = CompraTienda.Estado.PAGA_AL_RETIRAR
+                compra.save(update_fields=["estado"])
+        request.session[CARRITO_SESION] = {}
+        if metodo == CompraTienda.Metodo.AL_RETIRAR:
+            messages.success(request, f"¡Listo! Tu compra #{compra.pk} quedó reservada. Pagas y retiras en recepción.")
+            return redirect(reverse("tienda") + "?tab=compras")
+        return redirect("compra_pagar", pk=compra.pk)
+
+
+class CompraPagarView(LoginRequiredMixin, View):
+    """Formulario de tarjeta (Mercado Pago) para una compra de la tienda."""
+
+    login_url = reverse_lazy("login")
+
+    def get(self, request, pk):
+        compra = get_object_or_404(CompraTienda, pk=pk, usuario=request.user, estado=CompraTienda.Estado.PENDIENTE_PAGO)
+        public_key = _mercadopago_public_key()
+        if not (public_key and _mercadopago_token()):
+            messages.warning(request, "El pago con tarjeta no está disponible por ahora.")
+            return redirect(reverse("tienda") + "?tab=compras")
+        detalle = ", ".join(f"{i.producto.nombre} ×{i.cantidad}" for i in compra.items.select_related("producto"))
+        return render(request, "socios/pago_mercadopago.html", {
+            "mercadopago_public_key": public_key, "mp_monto": compra.total,
+            "mp_detalle": f"Compra #{compra.pk}: {detalle}", "mp_email": request.user.email,
+            "mp_procesar_url": reverse("compra_pagar_procesar", args=[compra.pk]),
+            "mp_exito_url": reverse("tienda") + "?tab=compras",
+        })
+
+
+class CompraPagarProcesarView(LoginRequiredMixin, View):
+    """Recibe la tarjeta tokenizada y cobra la compra. Antes de cobrar revisa que aún haya stock."""
+
+    login_url = reverse_lazy("login")
+
+    def post(self, request, pk):
+        compra = get_object_or_404(CompraTienda, pk=pk, usuario=request.user, estado=CompraTienda.Estado.PENDIENTE_PAGO)
+        token = _mercadopago_token()
+        if not token:
+            return JsonResponse({"error": "Mercado Pago no está configurado."}, status=400)
+        try:
+            body = json.loads(request.body)
+        except ValueError:
+            return JsonResponse({"error": "Solicitud inválida."}, status=400)
+        if not body.get("token"):
+            return JsonResponse({"error": "Faltan datos de la tarjeta."}, status=400)
+        if any(i.producto.stock < i.cantidad for i in compra.items.select_related("producto")):
+            return JsonResponse({"error": "Uno de los productos se quedó sin stock. Cancela esta compra y arma una nueva."}, status=409)
+
+        payment_data = {
+            "transaction_amount": float(compra.total),
+            "token": body["token"],
+            "description": f"Compra #{compra.pk} tienda",
+            "installments": int(body.get("installments") or 1),
+            "payment_method_id": body.get("payment_method_id"),
+            "issuer_id": body.get("issuer_id"),
+            "payer": body.get("payer") or {},
+            "external_reference": f"tienda-{compra.pk}",
+        }
+        try:
+            info = mercadopago.SDK(token).payment().create(payment_data)["response"]
+        except Exception:
+            return JsonResponse({"error": "No pudimos conectar con Mercado Pago. Intenta nuevamente."}, status=502)
+        estado_mp = info.get("status")
+        if not estado_mp:
+            return JsonResponse({"error": info.get("message") or "El pago fue rechazado."}, status=400)
+        _registrar_pago_compra(compra, info.get("id"), estado_mp)
+        return JsonResponse({"status": estado_mp, "status_detail": info.get("status_detail", "")})
 
 
 # ---------- Servicios adicionales ----------

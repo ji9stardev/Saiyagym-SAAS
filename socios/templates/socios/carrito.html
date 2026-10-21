@@ -1,0 +1,107 @@
+{% extends "member_base.html" %}
+{% load socios_extras %}
+{% block title %}Carrito - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .cart { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+    .cart h1 { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; font-size: 2rem; margin: 0; }
+    .linea { display: grid; grid-template-columns: 64px 1fr; gap: .8rem; padding: .85rem; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
+    .linea-img { width: 64px; height: 64px; border-radius: 12px; background: var(--surface-2); overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted-2); font-size: 1.5rem; }
+    .linea-img img { width: 100%; height: 100%; object-fit: cover; }
+    .linea-pie { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .5rem; }
+    .qty { display: grid; grid-template-columns: 48px 40px 48px; align-items: center; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+    .qty button { height: 48px; border: none; background: transparent; color: var(--text); font-size: 1.3rem; }
+    .qty span { text-align: center; font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; }
+    .quitar { min-width: 48px; min-height: 48px; border: none; background: transparent; color: var(--muted); font-size: 1.15rem; border-radius: 12px; }
+    .quitar:hover { color: var(--danger); background: var(--surface-2); }
+
+    .metodos { display: flex; flex-direction: column; gap: .5rem; }
+    .metodo { position: relative; display: flex; align-items: center; gap: .9rem; min-height: 72px; padding: .8rem 1rem; border-radius: 16px;
+        border: 2px solid var(--border); background: var(--surface); cursor: pointer; }
+    .metodo input { position: absolute; opacity: 0; pointer-events: none; }
+    .metodo i { font-size: 1.5rem; color: var(--primary); }
+    .metodo:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+    .metodo:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .metodo:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+    .metodo .check { margin-left: auto; width: 24px; height: 24px; border-radius: 999px; border: 2px solid var(--border-strong); flex-shrink: 0; }
+    .metodo:has(input:checked) .check { border: 7px solid var(--primary); }
+
+    .total { display: flex; justify-content: space-between; align-items: baseline; padding: 1rem 1.1rem; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
+    .total strong { font-family: var(--font-display); font-size: 2rem; }
+    .btn-pagar { min-height: 60px; border-radius: 18px; font-family: var(--font-display); font-size: 1.2rem; text-transform: uppercase; letter-spacing: .04em; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cart pt-2">
+    <div class="d-flex justify-content-between align-items-end gap-2">
+        <h1>Tu carrito</h1>
+        <a href="{% url 'tienda' %}" class="btn btn-outline-secondary" style="min-height: 48px; display: inline-flex; align-items: center;"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Seguir comprando</a>
+    </div>
+
+    {% if lineas %}
+        <section class="d-flex flex-column gap-2" aria-label="Productos">
+            {% for l in lineas %}
+                <article class="linea">
+                    <div class="linea-img">
+                        {% if l.producto.imagen %}<img src="{{ l.producto.imagen.url }}" alt="">{% else %}<i class="bi bi-box-seam" aria-hidden="true"></i>{% endif %}
+                    </div>
+                    <div class="overflow-hidden">
+                        <div class="d-flex justify-content-between gap-2">
+                            <div class="fw-semibold">{{ l.producto.nombre }}</div>
+                            <div class="fw-bold text-nowrap">${{ l.subtotal|clp }}</div>
+                        </div>
+                        <div class="small text-muted">${{ l.producto.precio|clp }} c/u{% if l.cantidad == l.producto.stock %} · máximo disponible{% endif %}</div>
+                        <form method="post" action="{% url 'carrito_actualizar' l.producto.pk %}" class="linea-pie">
+                            {% csrf_token %}
+                            <input type="hidden" name="volver" value="carrito">
+                            <div class="qty">
+                                <button type="submit" name="accion" value="restar" aria-label="Quitar uno">−</button>
+                                <span aria-label="Cantidad">{{ l.cantidad }}</span>
+                                <button type="submit" name="accion" value="sumar" aria-label="Agregar uno" {% if l.cantidad >= l.producto.stock %}disabled{% endif %}>+</button>
+                            </div>
+                            <button type="submit" name="accion" value="quitar" class="quitar" aria-label="Quitar {{ l.producto.nombre }} del carrito"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                        </form>
+                    </div>
+                </article>
+            {% endfor %}
+        </section>
+
+        <form method="post" class="d-flex flex-column gap-3">
+            {% csrf_token %}
+            <fieldset class="metodos">
+                <legend class="h6 text-muted mb-2">¿Cómo quieres pagar?</legend>
+                <label class="metodo">
+                    <input type="radio" name="metodo" value="mercadopago" {% if mercadopago_disponible %}checked{% else %}disabled{% endif %}>
+                    <i class="bi bi-credit-card" aria-hidden="true"></i>
+                    <span>
+                        <span class="d-block fw-semibold">Pagar ahora con tarjeta</span>
+                        <span class="d-block small text-muted">{% if mercadopago_disponible %}Débito o crédito, con Mercado Pago{% else %}No disponible por ahora{% endif %}</span>
+                    </span>
+                    <span class="check" aria-hidden="true"></span>
+                </label>
+                <label class="metodo">
+                    <input type="radio" name="metodo" value="retiro" {% if not mercadopago_disponible %}checked{% endif %}>
+                    <i class="bi bi-shop" aria-hidden="true"></i>
+                    <span>
+                        <span class="d-block fw-semibold">Pagar al retirar</span>
+                        <span class="d-block small text-muted">Te lo guardamos y pagas en recepción</span>
+                    </span>
+                    <span class="check" aria-hidden="true"></span>
+                </label>
+            </fieldset>
+            <div class="total">
+                <span class="text-muted">Total · {{ unidades }} producto{{ unidades|pluralize }}</span>
+                <strong>${{ total|clp }}</strong>
+            </div>
+            <button type="submit" class="btn btn-primary btn-pagar">Confirmar compra</button>
+        </form>
+    {% else %}
+        <div class="card">
+            {% include "socios/_empty_state.html" with icon="bi-cart" text="Tu carrito está vacío." %}
+            <div class="text-center pb-4"><a href="{% url 'tienda' %}" class="btn btn-primary" style="min-height: 48px; display: inline-flex; align-items: center;">Ir a la tienda</a></div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -120,3 +120,12 @@ def whatsapp_numero(telefono):
     if len(digitos) == 9 and digitos.startswith("9"):
         digitos = "56" + digitos
     return digitos
+
+
+@register.filter
+def get_item(diccionario, clave):
+    """Lee un diccionario con una clave variable: {{ en_carrito|get_item:producto.pk }}."""
+    try:
+        return diccionario.get(clave)
+    except AttributeError:
+        return None

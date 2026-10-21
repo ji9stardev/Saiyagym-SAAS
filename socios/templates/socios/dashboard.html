@@ -81,7 +81,7 @@
                 {% if pedidos_pendientes %}
                     <a href="{% url 'pedido_list' %}" class="attn-tile">
                         <span class="attn-num" style="color: var(--warning);">{{ pedidos_pendientes }}</span>
-                        <span class="attn-label">Pedido{{ pedidos_pendientes|pluralize }} de la tienda sin entregar</span>
+                        <span class="attn-label">Compra{{ pedidos_pendientes|pluralize }} de la tienda por entregar</span>
                         <i class="bi bi-chevron-right text-muted"></i>
                     </a>
                 {% endif %}

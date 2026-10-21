@@ -255,6 +255,7 @@ class Producto(models.Model):
     precio = models.DecimalField(max_digits=10, decimal_places=2)
     stock = models.PositiveIntegerField(default=0)
     activo = models.BooleanField(default=True)
+    imagen = models.ImageField(upload_to="productos/", blank=True, null=True, help_text="Foto que ven los socios en la tienda.")
 
     class Meta:
         ordering = ["nombre"]
@@ -263,15 +264,78 @@ class Producto(models.Model):
         return self.nombre
 
 
+class CompraTienda(models.Model):
+    """Una compra en la tienda online: uno o más productos, pagada con Mercado Pago o al retirar.
+    El stock se descuenta cuando la compra queda confirmada (pagada o reservada para pagar al retirar)."""
+
+    class Estado(models.TextChoices):
+        PENDIENTE_PAGO = "pendiente_pago", "Esperando pago"
+        PAGA_AL_RETIRAR = "paga_retiro", "Paga al retirar"
+        PAGADA = "pagada", "Pagada · por retirar"
+        ENTREGADA = "entregada", "Entregada"
+        CANCELADA = "cancelada", "Cancelada"
+
+    class Metodo(models.TextChoices):
+        MERCADO_PAGO = "mercadopago", "Tarjeta (Mercado Pago)"
+        AL_RETIRAR = "retiro", "Pago al retirar"
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="compras")
+    fecha = models.DateTimeField(auto_now_add=True)
+    total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    metodo = models.CharField(max_length=12, choices=Metodo.choices)
+    estado = models.CharField(max_length=15, choices=Estado.choices, default=Estado.PENDIENTE_PAGO)
+    stock_descontado = models.BooleanField(default=False)
+    mercadopago_payment_id = models.CharField(max_length=50, blank=True)
+    fecha_pago = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        verbose_name = "Compra de la tienda"
+        verbose_name_plural = "Compras de la tienda"
+
+    def __str__(self):
+        return f"Compra #{self.pk} de {self.usuario}"
+
+    @property
+    def por_entregar(self):
+        return self.estado in (self.Estado.PAGADA, self.Estado.PAGA_AL_RETIRAR)
+
+    def descontar_stock(self):
+        """Descuenta el stock una sola vez. Devuelve False si algún producto ya no alcanza."""
+        if self.stock_descontado:
+            return True
+        items = list(self.items.select_related("producto"))
+        productos = {p.pk: p for p in Producto.objects.select_for_update().filter(pk__in=[i.producto_id for i in items])}
+        if any(productos[i.producto_id].stock < i.cantidad for i in items):
+            return False
+        for i in items:
+            Producto.objects.filter(pk=i.producto_id).update(stock=models.F("stock") - i.cantidad)
+        self.stock_descontado = True
+        self.save(update_fields=["stock_descontado"])
+        return True
+
+    def devolver_stock(self):
+        if not self.stock_descontado:
+            return
+        for i in self.items.all():
+            Producto.objects.filter(pk=i.producto_id).update(stock=models.F("stock") + i.cantidad)
+        self.stock_descontado = False
+        self.save(update_fields=["stock_descontado"])
+
+
 class PedidoProducto(models.Model):
+    """Una línea de una compra (producto × cantidad, con el precio del momento)."""
+
     class Estado(models.TextChoices):
         SOLICITADO = "solicitado", "Solicitado"
         ENTREGADO = "entregado", "Entregado"
         CANCELADO = "cancelado", "Cancelado"
 
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="pedidos")
+    compra = models.ForeignKey(CompraTienda, on_delete=models.CASCADE, null=True, blank=True, related_name="items")
     producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name="pedidos")
     cantidad = models.PositiveSmallIntegerField(default=1)
+    precio_unitario = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     fecha_solicitud = models.DateTimeField(auto_now_add=True)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.SOLICITADO)
 
@@ -280,6 +344,10 @@ class PedidoProducto(models.Model):
 
     def __str__(self):
         return f"{self.usuario} - {self.producto} x{self.cantidad}"
+
+    @property
+    def subtotal(self):
+        return (self.precio_unitario or self.producto.precio) * self.cantidad
 
 
 # ---------- Servicios adicionales ----------

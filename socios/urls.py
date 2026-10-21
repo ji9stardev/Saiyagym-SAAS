@@ -71,7 +71,11 @@ urlpatterns = [
     path("pedidos/<int:pk>/entregar/", views.PedidoProductoMarcarEntregadoView.as_view(), name="pedido_marcar_entregado"),
     # Tienda (socio)
     path("tienda/", views.TiendaView.as_view(), name="tienda"),
-    path("tienda/<int:pk>/solicitar/", views.SolicitarProductoView.as_view(), name="solicitar_producto"),
+    path("tienda/carrito/", views.CarritoView.as_view(), name="carrito"),
+    path("tienda/carrito/<int:pk>/", views.CarritoActualizarView.as_view(), name="carrito_actualizar"),
+    path("tienda/compras/<int:pk>/pagar/", views.CompraPagarView.as_view(), name="compra_pagar"),
+    path("tienda/compras/<int:pk>/pagar/procesar/", views.CompraPagarProcesarView.as_view(), name="compra_pagar_procesar"),
+    path("tienda/compras/<int:pk>/cancelar/", views.CompraCancelarView.as_view(), name="compra_cancelar"),
 
     # Servicios adicionales (admin)
     path("servicios/", views.ServicioAdicionalListView.as_view(), name="servicio_list"),

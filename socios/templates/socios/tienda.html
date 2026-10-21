@@ -1,98 +1,211 @@
 {% extends "member_base.html" %}
 {% load socios_extras %}
 {% block title %}Tienda - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .shop-head h1 { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; font-size: 2rem; margin: 0; }
+    .shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    @media (min-width: 768px) { .shop-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; } }
+    .prod { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
+    .prod-img { aspect-ratio: 1 / 1; background: var(--surface-2); display: flex; align-items: center; justify-content: center; position: relative; }
+    .prod-img img { width: 100%; height: 100%; object-fit: cover; }
+    .prod-img > i { font-size: 2.5rem; color: var(--muted-2); }
+    .prod-stock { position: absolute; top: .5rem; left: .5rem; padding: .2rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 700; background: rgba(11,11,13,.8); }
+    .prod-stock.pocos { color: var(--warning); }
+    .prod-stock.agotado { color: var(--danger); }
+    .prod-body { padding: .75rem .85rem .85rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; }
+    .prod-nombre { font-weight: 600; line-height: 1.25; }
+    .prod-desc { font-size: .8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .prod-precio { font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; margin-top: auto; }
+
+    .qty { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+    .qty button { height: 48px; border: none; background: transparent; color: var(--text); font-size: 1.4rem; touch-action: manipulation; }
+    .qty button:active { color: var(--primary); }
+    .qty output { text-align: center; font-family: var(--font-display); font-size: 1.2rem; font-weight: 600; }
+    .btn-add { min-height: 48px; border-radius: 14px; font-weight: 700; width: 100%; }
+
+    /* Barra del carrito: flota abajo mientras haya algo */
+    .cart-bar { position: fixed; z-index: 1030; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom));
+        width: min(560px, calc(100% - 32px)); min-height: 64px; display: flex; align-items: center; gap: .9rem; padding: .5rem .6rem .5rem 1rem;
+        border-radius: 20px; background: var(--primary); color: var(--on-primary); text-decoration: none; box-shadow: 0 16px 40px rgba(0,0,0,.5);
+        transition: transform .25s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+    .cart-bar:hover { color: var(--on-primary); }
+    .cart-bar.oculta { transform: translate(-50%, 140%); opacity: 0; pointer-events: none; }
+    .cart-bar .cnt { width: 36px; height: 36px; border-radius: 999px; background: var(--on-primary); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0; }
+    .cart-bar .lbl { flex: 1; font-weight: 700; }
+    .cart-bar .tot { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; padding: 0 .4rem; }
+    .cart-bar.pulso .cnt { animation: pulso .35s ease; }
+    @keyframes pulso { 50% { transform: scale(1.2); } }
+    body.con-carrito main { padding-bottom: 104px; }
+
+    .compra { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .6rem; }
+    .compra-items { font-size: .9rem; color: var(--text-2); }
+    .estado { display: inline-flex; padding: .25rem .65rem; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+    .estado.pendiente_pago, .estado.paga_retiro { background: rgba(251,191,36,.14); color: var(--warning); }
+    .estado.pagada, .estado.entregada { background: rgba(74,222,128,.14); color: var(--success); }
+    .estado.cancelada { background: rgba(248,113,113,.14); color: var(--danger); }
+    .compra .btn { min-height: 44px; border-radius: 12px; }
+    @media (prefers-reduced-motion: reduce) { .cart-bar, .cart-bar.pulso .cnt { transition: none; animation: none; } }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="mb-4 pt-2">
-    <h3 class="fw-bold mb-0">Tienda</h3>
-    <div class="text-muted">Productos disponibles en el gimnasio. Solicita el que quieras y el administrador te contactará.</div>
+<div class="shop-head mb-3 pt-2">
+    <h1>Tienda</h1>
+    <div class="text-muted">Compra online y retira en recepción.</div>
 </div>
 
 <div class="tab-toggle">
-    <button type="button" class="active" id="tabProductosBtn" onclick="mostrarTab('productos')">
-        <i class="bi bi-shop me-1"></i>Productos
+    <button type="button" class="{% if tab == 'productos' %}active{% endif %}" id="tabProductosBtn" onclick="mostrarTab('productos')">
+        <i class="bi bi-shop me-1" aria-hidden="true"></i>Productos
     </button>
-    <button type="button" id="tabPedidosBtn" onclick="mostrarTab('pedidos')">
-        <i class="bi bi-bag-check me-1"></i>Mis pedidos recientes
-        {% if mis_pedidos %}<span class="badge rounded-pill" style="background: var(--primary);">{{ mis_pedidos|length }}</span>{% endif %}
+    <button type="button" class="{% if tab == 'compras' %}active{% endif %}" id="tabPedidosBtn" onclick="mostrarTab('compras')">
+        <i class="bi bi-bag-check me-1" aria-hidden="true"></i>Mis compras
     </button>
 </div>
 
-<div id="tabProductos">
-    <div class="row g-3">
-        {% for producto in productos %}
-            <div class="col-md-6 col-lg-4">
-                <div class="card h-100">
-                    <div class="card-body d-flex flex-column">
-                        <div class="product-image-ph"><i class="bi bi-box-seam"></i></div>
-                        <div class="d-flex justify-content-between align-items-start mb-1">
-                            <h5 class="fw-bold mb-0">{{ producto.nombre }}</h5>
-                            {% if producto.stock == 0 %}
-                                <span class="stock-tag out-stock">Sin stock</span>
-                            {% else %}
-                                <span class="stock-tag in-stock">En stock</span>
-                            {% endif %}
-                        </div>
-                        <p class="text-muted small flex-grow-1">{{ producto.descripcion|default:"" }}</p>
-                        <div class="fs-4 fw-bold mb-3">${{ producto.precio|clp }}</div>
-                        <form method="post" action="{% url 'solicitar_producto' producto.pk %}">
+<div id="tabProductos" {% if tab != 'productos' %}style="display: none;"{% endif %}>
+    {% if productos %}
+        <div class="shop-grid">
+            {% for producto in productos %}
+                {% with cantidad=en_carrito|get_item:producto.pk %}
+                <article class="prod" data-producto="{{ producto.pk }}" data-stock="{{ producto.stock }}">
+                    <div class="prod-img">
+                        {% if producto.imagen %}
+                            <img src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}" loading="lazy">
+                        {% else %}
+                            <i class="bi bi-box-seam" aria-hidden="true"></i>
+                        {% endif %}
+                        {% if producto.stock == 0 %}
+                            <span class="prod-stock agotado">Agotado</span>
+                        {% elif producto.stock <= 5 %}
+                            <span class="prod-stock pocos">Quedan {{ producto.stock }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="prod-body">
+                        <h2 class="prod-nombre h6 mb-0">{{ producto.nombre }}</h2>
+                        {% if producto.descripcion %}<p class="prod-desc mb-0">{{ producto.descripcion }}</p>{% endif %}
+                        <div class="prod-precio">${{ producto.precio|clp }}</div>
+                        <form method="post" action="{% url 'carrito_actualizar' producto.pk %}" class="js-carrito">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-primary w-100" {% if producto.stock == 0 %}disabled{% endif %}>
-                                {% if producto.stock == 0 %}Sin stock{% else %}<i class="bi bi-cart-plus me-1"></i>Encargar{% endif %}
-                            </button>
+                            {% if producto.stock == 0 %}
+                                <button type="button" class="btn btn-outline-secondary btn-add" disabled>Sin stock</button>
+                            {% else %}
+                                <button type="submit" name="accion" value="sumar" class="btn btn-primary btn-add {% if cantidad %}d-none{% endif %}">
+                                    <i class="bi bi-cart-plus me-1" aria-hidden="true"></i>Agregar
+                                </button>
+                                <div class="qty {% if not cantidad %}d-none{% endif %}">
+                                    <button type="submit" name="accion" value="restar" aria-label="Quitar uno de {{ producto.nombre }}">−</button>
+                                    <output aria-live="polite" aria-label="Cantidad en el carrito">{{ cantidad|default:0 }}</output>
+                                    <button type="submit" name="accion" value="sumar" aria-label="Agregar otro {{ producto.nombre }}">+</button>
+                                </div>
+                            {% endif %}
                         </form>
                     </div>
-                </div>
-            </div>
-        {% empty %}
-            <div class="col-12">
-                <div class="card">
-                    {% include "socios/_empty_state.html" with icon="bi-shop" text="Aún no hay productos disponibles en la tienda." %}
-                </div>
-            </div>
-        {% endfor %}
-    </div>
+                </article>
+                {% endwith %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="card">
+            {% include "socios/_empty_state.html" with icon="bi-shop" text="Aún no hay productos disponibles en la tienda." %}
+        </div>
+    {% endif %}
 </div>
 
-<div id="tabPedidos" style="display: none;">
-    <div class="card">
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead>
-                    <tr><th>Producto</th><th>Cantidad</th><th>Fecha</th><th>Estado</th></tr>
-                </thead>
-                <tbody>
-                    {% for pedido in mis_pedidos %}
-                        <tr>
-                            <td>{{ pedido.producto }}</td>
-                            <td>{{ pedido.cantidad }}</td>
-                            <td>{{ pedido.fecha_solicitud|date:"d/m/Y" }}</td>
-                            <td>
-                                {% if pedido.estado == 'solicitado' %}
-                                    <span class="badge bg-warning">Pendiente de entrega</span>
-                                {% elif pedido.estado == 'entregado' %}
-                                    <span class="badge bg-success">Retirado</span>
-                                {% else %}
-                                    <span class="badge bg-{{ pedido.estado|estado_color }}">{{ pedido.get_estado_display }}</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                    {% empty %}
-                        <tr><td colspan="4">{% include "socios/_empty_state.html" with icon="bi-bag" text="Aún no has solicitado productos." %}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+<div id="tabPedidos" class="d-flex flex-column gap-2" {% if tab != 'compras' %}style="display: none !important;"{% endif %}>
+    {% for compra in mis_compras %}
+        <article class="compra">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="fw-semibold">Compra #{{ compra.pk }}</div>
+                    <div class="small text-muted">{{ compra.fecha|date:"j \d\e F, H:i" }} · {{ compra.get_metodo_display }}</div>
+                </div>
+                <span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span>
+            </div>
+            <div class="compra-items">
+                {% for item in compra.items.all %}{{ item.producto.nombre }} ×{{ item.cantidad }}{% if not forloop.last %} · {% endif %}{% endfor %}
+            </div>
+            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                <span class="fw-bold fs-5">${{ compra.total|clp }}</span>
+                <div class="d-flex gap-2">
+                    {% if compra.estado == 'pendiente_pago' or compra.estado == 'paga_retiro' %}
+                        <form method="post" action="{% url 'compra_cancelar' compra.pk %}" onsubmit="return confirm('¿Cancelar la compra #{{ compra.pk }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-secondary">Cancelar</button>
+                        </form>
+                    {% endif %}
+                    {% if compra.estado == 'pendiente_pago' %}
+                        <a href="{% url 'compra_pagar' compra.pk %}" class="btn btn-primary"><i class="bi bi-credit-card me-1" aria-hidden="true"></i>Pagar</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% if compra.estado == 'pagada' or compra.estado == 'paga_retiro' %}
+                <div class="small text-muted"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Retíralo en recepción diciendo tu RUT{% if compra.estado == 'paga_retiro' %} y paga ahí mismo{% endif %}.</div>
+            {% endif %}
+        </article>
+    {% empty %}
+        <div class="card">
+            {% include "socios/_empty_state.html" with icon="bi-bag" text="Aún no has comprado nada." %}
         </div>
-    </div>
+    {% endfor %}
 </div>
+
+<a href="{% url 'carrito' %}" class="cart-bar {% if not carrito_unidades %}oculta{% endif %}" id="cartBar" aria-label="Ver carrito">
+    <span class="cnt" id="cartCnt">{{ carrito_unidades }}</span>
+    <span class="lbl">Ver carrito</span>
+    <span class="tot">$<span id="cartTot">{{ carrito_total|clp }}</span></span>
+    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+</a>
 {% endblock %}
+
 {% block extra_js %}
 <script>
     function mostrarTab(tab) {
         var esProductos = tab === 'productos';
         document.getElementById('tabProductos').style.display = esProductos ? '' : 'none';
-        document.getElementById('tabPedidos').style.display = esProductos ? 'none' : '';
+        document.getElementById('tabPedidos').style.setProperty('display', esProductos ? 'none' : 'flex', 'important');
         document.getElementById('tabProductosBtn').classList.toggle('active', esProductos);
         document.getElementById('tabPedidosBtn').classList.toggle('active', !esProductos);
     }
+
+    (function () {
+        /* Agregar al carrito sin recargar la página (si falla el fetch, el form se envía normal) */
+        var bar = document.getElementById('cartBar');
+        function pintarBarra(unidades, total) {
+            document.getElementById('cartCnt').textContent = unidades;
+            document.getElementById('cartTot').textContent = total;
+            bar.classList.toggle('oculta', !unidades);
+            document.body.classList.toggle('con-carrito', !!unidades);
+            bar.classList.remove('pulso'); void bar.offsetWidth; bar.classList.add('pulso');
+        }
+        document.body.classList.toggle('con-carrito', !bar.classList.contains('oculta'));
+
+        document.querySelectorAll('form.js-carrito').forEach(function (form) {
+            form.addEventListener('submit', function (e) {
+                if (!window.fetch) return;
+                e.preventDefault();
+                var datos = new FormData(form);
+                datos.set('accion', (e.submitter && e.submitter.value) || 'sumar');
+                fetch(form.action, { method: 'POST', body: datos, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                    .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+                    .then(function (d) {
+                        form.querySelector('output').textContent = d.cantidad;
+                        form.querySelector('.btn-add').classList.toggle('d-none', d.cantidad > 0);
+                        form.querySelector('.qty').classList.toggle('d-none', d.cantidad === 0);
+                        if (d.aviso) alert(d.aviso);
+                        pintarBarra(d.unidades, d.total);
+                        if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
+                    })
+                    .catch(function () {
+                        var h = document.createElement('input');
+                        h.type = 'hidden'; h.name = 'accion'; h.value = datos.get('accion');
+                        form.appendChild(h);
+                        form.submit();
+                    });
+            });
+        });
+    })();
 </script>
 {% endblock %}

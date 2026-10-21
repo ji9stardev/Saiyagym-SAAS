@@ -1,45 +1,114 @@
 {% extends "base.html" %}
 {% load socios_extras %}
-{% block title %}Pedidos - Gimnasio{% endblock %}
+{% block title %}Compras de la tienda - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .filtros { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: none; }
+    .filtros a { flex-shrink: 0; min-height: 44px; display: inline-flex; align-items: center; padding: 0 1rem; border-radius: 999px;
+        border: 1px solid var(--border); background: var(--surface); color: var(--text-2); text-decoration: none; font-weight: 600; font-size: .9rem; }
+    .filtros a.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+    .estado { display: inline-flex; padding: .25rem .65rem; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+    .estado.pendiente_pago, .estado.paga_retiro { background: rgba(251,191,36,.14); color: var(--warning); }
+    .estado.pagada, .estado.entregada { background: rgba(74,222,128,.14); color: var(--success); }
+    .estado.cancelada { background: rgba(248,113,113,.14); color: var(--danger); }
+    .compra-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; }
+    .compra-card .btn { min-height: 48px; }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="page-header d-flex justify-content-between align-items-center">
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div>
-        <h3>Pedidos de la tienda</h3>
-        <div class="text-muted">Solicitudes de productos hechas por los socios.</div>
+        <h3>Compras de la tienda</h3>
+        <div class="text-muted">Compras online de los socios. Entrégalas en recepción con el RUT.</div>
     </div>
-    <a href="{% url 'producto_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Volver a la tienda</a>
+    <a href="{% url 'producto_list' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Productos</a>
 </div>
 
-<div class="card stat-card">
+<nav class="filtros mb-3" aria-label="Filtrar compras">
+    {% for valor, nombre in filtros %}
+        <a href="?estado={{ valor }}" class="{% if filtro == valor %}on{% endif %}" {% if filtro == valor %}aria-current="page"{% endif %}>{{ nombre }}</a>
+    {% endfor %}
+</nav>
+
+{# Celular: tarjetas #}
+<div class="d-flex d-lg-none flex-column gap-2">
+    {% for compra in compras %}
+        <article class="compra-card">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div class="d-flex align-items-center gap-2 overflow-hidden">
+                    <span class="avatar-sm m-0">{{ compra.usuario|initials }}</span>
+                    <div class="overflow-hidden">
+                        <div class="fw-semibold text-truncate">{{ compra.usuario.nombre }} {{ compra.usuario.apellido }}</div>
+                        <div class="small text-muted">#{{ compra.pk }} · {{ compra.fecha|date:"d/m H:i" }} · {{ compra.usuario.rut }}</div>
+                    </div>
+                </div>
+                <span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span>
+            </div>
+            <div class="small" style="color: var(--text-2);">{% for i in compra.items.all %}{{ i.producto.nombre }} ×{{ i.cantidad }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <span><span class="fw-bold fs-5">${{ compra.total|clp }}</span> <span class="small text-muted">{{ compra.get_metodo_display }}</span></span>
+            </div>
+            {% if compra.por_entregar or compra.estado == 'pendiente_pago' %}
+                <div class="d-flex gap-2">
+                    {% if compra.estado != 'pendiente_pago' %}
+                        <form method="post" action="{% url 'pedido_marcar_entregado' compra.pk %}" class="flex-grow-1">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-primary w-100">{% if compra.estado == 'paga_retiro' %}Cobrar y entregar{% else %}Entregar{% endif %}</button>
+                        </form>
+                    {% endif %}
+                    <form method="post" action="{% url 'compra_cancelar' compra.pk %}" onsubmit="return confirm('¿Cancelar la compra #{{ compra.pk }}? El stock vuelve a la tienda.{% if compra.estado == 'pagada' %} Recuerda devolver el dinero en Mercado Pago.{% endif %}');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-secondary">Cancelar</button>
+                    </form>
+                </div>
+            {% endif %}
+        </article>
+    {% empty %}
+        <div class="card stat-card">{% include "socios/_empty_state.html" with icon="bi-bag" text="No hay compras en esta vista." %}</div>
+    {% endfor %}
+</div>
+
+{# Escritorio: tabla #}
+<div class="card stat-card d-none d-lg-block">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
-                <tr><th>Socio</th><th>Producto</th><th>Cantidad</th><th>Fecha</th><th>Estado</th><th></th></tr>
+                <tr><th>#</th><th>Socio</th><th>Productos</th><th>Total</th><th>Pago</th><th>Fecha</th><th>Estado</th><th></th></tr>
             </thead>
             <tbody>
-                {% for pedido in pedidos %}
+                {% for compra in compras %}
                     <tr>
+                        <td class="text-muted">{{ compra.pk }}</td>
                         <td>
-                            <a href="{% url 'socio_detail' pedido.usuario_id %}" class="text-decoration-none d-flex align-items-center">
-                                <span class="avatar-sm">{{ pedido.usuario|initials }}</span>
-                                <span class="text-dark fw-semibold">{{ pedido.usuario }}</span>
+                            <a href="{% url 'socio_detail' compra.usuario_id %}" class="text-decoration-none d-flex align-items-center">
+                                <span class="avatar-sm">{{ compra.usuario|initials }}</span>
+                                <span class="fw-semibold" style="color: var(--text);">{{ compra.usuario.nombre }} {{ compra.usuario.apellido }}</span>
                             </a>
                         </td>
-                        <td>{{ pedido.producto }}</td>
-                        <td>{{ pedido.cantidad }}</td>
-                        <td>{{ pedido.fecha_solicitud|date:"d/m/Y H:i" }}</td>
-                        <td><span class="badge bg-{{ pedido.estado|estado_color }}">{{ pedido.get_estado_display }}</span></td>
-                        <td class="text-end">
-                            {% if pedido.estado == 'solicitado' %}
-                                <form method="post" action="{% url 'pedido_marcar_entregado' pedido.pk %}" class="d-inline">
+                        <td class="small">{% for i in compra.items.all %}{{ i.producto.nombre }} ×{{ i.cantidad }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+                        <td class="fw-semibold">${{ compra.total|clp }}</td>
+                        <td class="small text-muted">{{ compra.get_metodo_display }}</td>
+                        <td class="small">{{ compra.fecha|date:"d/m/Y H:i" }}</td>
+                        <td><span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span></td>
+                        <td class="text-end text-nowrap">
+                            {% if compra.por_entregar %}
+                                <form method="post" action="{% url 'pedido_marcar_entregado' compra.pk %}" class="d-inline">
                                     {% csrf_token %}
-                                    <button type="submit" class="btn btn-sm btn-success">Marcar entregado</button>
+                                    <button type="submit" class="btn btn-sm btn-primary">{% if compra.estado == 'paga_retiro' %}Cobrar y entregar{% else %}Entregar{% endif %}</button>
+                                </form>
+                            {% endif %}
+                            {% if compra.por_entregar or compra.estado == 'pendiente_pago' %}
+                                <form method="post" action="{% url 'compra_cancelar' compra.pk %}" class="d-inline" onsubmit="return confirm('¿Cancelar la compra #{{ compra.pk }}? El stock vuelve a la tienda.{% if compra.estado == 'pagada' %} Recuerda devolver el dinero en Mercado Pago.{% endif %}');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Cancelar</button>
                                 </form>
                             {% endif %}
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="6">{% include "socios/_empty_state.html" with icon="bi-bag" text="Aún no hay pedidos." %}</td></tr>
+                    <tr><td colspan="8">{% include "socios/_empty_state.html" with icon="bi-bag" text="No hay compras en esta vista." %}</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -50,11 +119,11 @@
 <nav class="mt-3">
     <ul class="pagination justify-content-center">
         {% if page_obj.has_previous %}
-            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Anterior</a></li>
+            <li class="page-item"><a class="page-link" href="?estado={{ filtro }}&page={{ page_obj.previous_page_number }}">Anterior</a></li>
         {% endif %}
         <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span></li>
         {% if page_obj.has_next %}
-            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Siguiente</a></li>
+            <li class="page-item"><a class="page-link" href="?estado={{ filtro }}&page={{ page_obj.next_page_number }}">Siguiente</a></li>
         {% endif %}
     </ul>
 </nav>

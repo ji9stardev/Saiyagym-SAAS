@@ -5,7 +5,7 @@
 <div class="mb-4 pt-2">
     <h3 class="fw-bold mb-0">Pagar con débito o crédito</h3>
     <div class="text-muted">
-        {{ pago.membresia.plan.nombre }} · <span class="fw-semibold text-white">${{ pago.monto|clp }}</span>
+        {{ mp_detalle }} · <span class="fw-semibold text-white">${{ mp_monto|clp }}</span>
     </div>
 </div>
 
@@ -55,14 +55,14 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">E-mail</label>
-                    <input type="email" id="form-checkout__cardholderEmail" class="form-control" value="{{ pago.membresia.usuario.email }}">
+                    <input type="email" id="form-checkout__cardholderEmail" class="form-control" value="{{ mp_email }}">
                 </div>
             </div>
 
             <progress value="0" class="progress-bar w-100 mt-3" hidden></progress>
 
             <button type="submit" id="form-checkout__submit" class="btn btn-primary w-100 mt-4">
-                Pagar ${{ pago.monto|clp }}
+                Pagar ${{ mp_monto|clp }}
             </button>
         </form>
     </div>
@@ -85,7 +85,7 @@
     const mp = new MercadoPago("{{ mercadopago_public_key }}", { locale: "es-CL" });
 
     const cardForm = mp.cardForm({
-        amount: "{{ pago.monto|floatformat:0 }}",
+        amount: "{{ mp_monto|floatformat:0 }}",
         iframe: true,
         form: {
             id: "form-checkout",
@@ -117,7 +117,7 @@
                     identificationType,
                 } = cardForm.getCardFormData();
 
-                fetch("{% url 'pago_mercadopago_procesar' pago.pk %}", {
+                fetch("{{ mp_procesar_url }}", {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -144,7 +144,7 @@
                         }
                         if (data.status === "approved") {
                             document.getElementById("mp-success").hidden = false;
-                            setTimeout(() => { window.location.href = "{% url 'mi_cuenta' %}"; }, 1500);
+                            setTimeout(() => { window.location.href = "{{ mp_exito_url }}"; }, 1500);
                         } else {
                             document.getElementById("mp-pending").hidden = false;
                         }

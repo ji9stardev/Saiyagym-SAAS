@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -8,7 +9,7 @@ from django.utils import timezone
 
 from .forms import PagoServicioKineForm, PerfilKinesiologoForm, normalizar_whatsapp
 from .models import (
-    Cita, Membresia, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
+    Cita, CompraTienda, Membresia, Producto, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
     ContratacionServicio, EvaluacionFisica, EvaluacionNutricional, Ejercicio, MiembroEquipo, PlanNutricional, Rutina, SaldoSesionesKinesiologia, SesionKinesiologia, ServicioAdicional, Usuario,
 )
 
@@ -584,3 +585,81 @@ class AgendaTests(KinesiologiaTestBase):
         self.assertEqual(nueva.hora.strftime("%H:%M"), "09:00")
         resp = self.client.get(self.url + f"?semana={self.manana.isoformat()}")
         self.assertContains(resp, "Juan Socio")
+
+
+class TiendaOnlineTests(TestCase):
+    def setUp(self):
+        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio", email="juan@x.cl")
+        self.admin = Usuario.objects.create_user("99999999-9", "clave", nombre="Ad", apellido="Min", rol=Usuario.Rol.ADMIN)
+        self.proteina = Producto.objects.create(nombre="Proteína", precio=25000, stock=3)
+        self.shaker = Producto.objects.create(nombre="Shaker", precio=5000, stock=10)
+        self.client.force_login(self.socio)
+
+    def agregar(self, producto, veces=1, accion="sumar"):
+        for _ in range(veces):
+            self.client.post(reverse("carrito_actualizar", args=[producto.pk]), {"accion": accion})
+
+    def test_carrito_no_supera_el_stock(self):
+        self.agregar(self.proteina, 5)
+        self.assertEqual(self.client.session["carrito"], {str(self.proteina.pk): 3})
+
+    def test_pagar_al_retirar_reserva_stock_y_vacia_carrito(self):
+        self.agregar(self.proteina, 2)
+        self.agregar(self.shaker)
+        self.client.post(reverse("carrito"), {"metodo": "retiro"})
+        compra = CompraTienda.objects.get()
+        self.assertEqual(compra.estado, CompraTienda.Estado.PAGA_AL_RETIRAR)
+        self.assertEqual(compra.total, 55000)
+        self.assertEqual(compra.items.count(), 2)
+        self.proteina.refresh_from_db()
+        self.assertEqual(self.proteina.stock, 1)
+        self.assertEqual(self.client.session["carrito"], {})
+
+    def test_cancelar_devuelve_stock(self):
+        self.agregar(self.proteina, 2)
+        self.client.post(reverse("carrito"), {"metodo": "retiro"})
+        compra = CompraTienda.objects.get()
+        self.client.post(reverse("compra_cancelar", args=[compra.pk]))
+        compra.refresh_from_db()
+        self.proteina.refresh_from_db()
+        self.assertEqual(compra.estado, CompraTienda.Estado.CANCELADA)
+        self.assertEqual(self.proteina.stock, 3)
+
+    @mock.patch("socios.views._mercadopago_public_key", return_value="pk")
+    @mock.patch("socios.views._mercadopago_token", return_value="tk")
+    @mock.patch("socios.views.mercadopago.SDK")
+    def test_pago_con_tarjeta_aprobado_descuenta_stock(self, sdk, *_):
+        sdk.return_value.payment.return_value.create.return_value = {"response": {"id": 123, "status": "approved"}}
+        self.agregar(self.proteina)
+        resp = self.client.post(reverse("carrito"), {"metodo": "mercadopago"})
+        compra = CompraTienda.objects.get()
+        self.assertRedirects(resp, reverse("compra_pagar", args=[compra.pk]))
+        self.proteina.refresh_from_db()
+        self.assertEqual(self.proteina.stock, 3)  # aún no paga: no se descuenta
+        resp = self.client.post(reverse("compra_pagar_procesar", args=[compra.pk]), data='{"token": "t"}', content_type="application/json")
+        self.assertEqual(resp.json()["status"], "approved")
+        compra.refresh_from_db()
+        self.proteina.refresh_from_db()
+        self.assertEqual(compra.estado, CompraTienda.Estado.PAGADA)
+        self.assertEqual(compra.mercadopago_payment_id, "123")
+        self.assertEqual(self.proteina.stock, 2)
+        self.assertEqual(sdk.return_value.payment.return_value.create.call_args[0][0]["external_reference"], f"tienda-{compra.pk}")
+
+    def test_otro_socio_no_puede_pagar_ni_cancelar_mi_compra(self):
+        self.agregar(self.shaker)
+        self.client.post(reverse("carrito"), {"metodo": "retiro"})
+        compra = CompraTienda.objects.get()
+        otro = Usuario.objects.create_user("33333333-3", "clave", nombre="Otro", apellido="Socio")
+        self.client.force_login(otro)
+        self.assertEqual(self.client.post(reverse("compra_cancelar", args=[compra.pk])).status_code, 404)
+
+    def test_admin_entrega_compra_pagada_al_retirar(self):
+        self.agregar(self.shaker)
+        self.client.post(reverse("carrito"), {"metodo": "retiro"})
+        compra = CompraTienda.objects.get()
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("pedido_list")), "Cobrar y entregar")
+        self.client.post(reverse("pedido_marcar_entregado", args=[compra.pk]))
+        compra.refresh_from_db()
+        self.assertEqual(compra.estado, CompraTienda.Estado.ENTREGADA)
+        self.assertIsNotNone(compra.fecha_pago)
