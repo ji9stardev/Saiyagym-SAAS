@@ -18,7 +18,7 @@
             <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1"></i>Nueva contraseña</button>
         </form>
         <a href="{% url 'rutina_create' %}?socio={{ socio.pk }}" class="btn btn-outline-primary"><i class="bi bi-lightning-charge me-1"></i>Asignar rutina</a>
-        <a href="{% url 'membresia_create' %}?socio={{ socio.pk }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Asignar membresía</a>
+        {% if ver_finanzas %}<a href="{% url 'membresia_create' %}?socio={{ socio.pk }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Asignar membresía</a>{% endif %}
     </div>
 </div>
 
@@ -48,6 +48,36 @@
         </div>
     </div>
 </div>
+
+<section class="card stat-card mb-4" aria-labelledby="evalTitulo">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2 flex-wrap">
+        <span id="evalTitulo">Evaluación</span>
+        <span class="d-flex gap-2">
+            <a href="{% url 'socio_evaluacion' socio.pk %}" class="btn btn-sm btn-outline-secondary">Ver evaluación</a>
+            <a href="{% url 'evaluacion_fisica_nueva' socio.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Nueva medición</a>
+        </span>
+    </div>
+    <div class="card-body">
+        {% if ultima_evaluacion %}
+            <div class="d-flex flex-wrap gap-4">
+                <div><div class="text-muted small">Última medición</div><div class="fw-semibold">{{ ultima_evaluacion.fecha|date:"j M Y" }}</div></div>
+                <div><div class="text-muted small">Peso</div><div class="fw-semibold">{{ ultima_evaluacion.peso_kg|floatformat:"-1" }} kg</div></div>
+                {% if ultima_evaluacion.imc %}<div><div class="text-muted small">IMC</div><div class="fw-semibold">{{ ultima_evaluacion.imc|floatformat:"-1" }}</div></div>{% endif %}
+                {% if ultima_evaluacion.grasa_porcentaje is not None %}<div><div class="text-muted small">% Graso</div><div class="fw-semibold">{{ ultima_evaluacion.grasa_porcentaje|floatformat:"-1" }}%</div></div>{% endif %}
+                {% if ultima_evaluacion.musculo_porcentaje is not None %}<div><div class="text-muted small">% Muscular</div><div class="fw-semibold">{{ ultima_evaluacion.musculo_porcentaje|floatformat:"-1" }}%</div></div>{% endif %}
+            </div>
+        {% else %}
+            <div class="text-muted">Aún no tiene mediciones.</div>
+        {% endif %}
+        {% if not anamnesis %}
+            <div class="small mt-2" style="color: var(--warning);"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>Falta la anamnesis. <a href="{% url 'anamnesis_editar' socio.pk %}">Llenarla</a></div>
+        {% elif anamnesis.alertas %}
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                {% for tipo, texto in anamnesis.alertas %}<span class="badge bg-warning">{{ tipo }}: {{ texto }}</span>{% endfor %}
+            </div>
+        {% endif %}
+    </div>
+</section>
 
 <div class="card stat-card mb-4">
     <div class="card-header bg-white">Rutinas</div>
@@ -91,8 +121,10 @@
                         <td>{{ m.fecha_fin }}</td>
                         <td><span class="badge bg-{{ m.estado|estado_color }}">{{ m.get_estado_display }}</span></td>
                         <td class="text-end">
-                            <a href="{% url 'membresia_update' m.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
-                            <a href="{% url 'pago_create' %}?membresia={{ m.pk }}" class="btn btn-sm btn-outline-secondary">Registrar pago</a>
+                            {% if ver_finanzas %}
+                                <a href="{% url 'membresia_update' m.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                                <a href="{% url 'pago_create' %}?membresia={{ m.pk }}" class="btn btn-sm btn-outline-secondary">Registrar pago</a>
+                            {% endif %}
                         </td>
                     </tr>
                 {% empty %}
@@ -103,6 +135,7 @@
     </div>
 </div>
 
+{% if ver_finanzas %}
 <div class="card stat-card">
     <div class="card-header bg-white">Pagos</div>
     <div class="table-responsive">
@@ -126,4 +159,5 @@
         </table>
     </div>
 </div>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,10 @@
+{# Un campo de opciones (Sí/No, Bajo/Moderado/Alto) como botones grandes. Tocar la opción marcada la desmarca. #}
+<fieldset class="op-campo">
+    <legend>{{ campo.label }}</legend>
+    <div class="op-grupo">
+        {% for radio in campo %}
+            <label class="op">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+        {% endfor %}
+    </div>
+    {% for error in campo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+</fieldset>

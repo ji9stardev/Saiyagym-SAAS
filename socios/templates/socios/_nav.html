@@ -7,9 +7,9 @@
         <span class="brand-icon"><i class="bi bi-lightning-charge-fill"></i></span>
         <span class="text-truncate">{{ config_sitio.nombre_gimnasio|default:"Gimnasio" }}</span>
     {% endif %}
-    <span class="brand-tag">ADMIN</span>
+    <span class="brand-tag">{% if ver_finanzas %}ADMIN{% else %}COACH{% endif %}</span>
 </a>
-<ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del administrador">
+<ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del {% if ver_finanzas %}administrador{% else %}coach{% endif %}">
     <li class="nav-item">
         <a class="nav-link {% if url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}>
             <i class="bi bi-grid-1x2"></i>Dashboard
@@ -22,6 +22,7 @@
             <i class="bi bi-people"></i>Socios
         </a>
     </li>
+    {% if ver_finanzas %}
     <li class="nav-item">
         <a class="nav-link {% if 'personal' in url_name %}active{% endif %}" href="{% url 'personal_list' %}">
             <i class="bi bi-person-badge"></i>Personal
@@ -43,6 +44,7 @@
             {% if pagos_pendientes_nav %}<span class="nav-badge">{{ pagos_pendientes_nav }}</span>{% endif %}
         </a>
     </li>
+    {% endif %}
 
     <li class="nav-section-label">Contenido para socios</li>
     <li class="nav-item">
@@ -50,6 +52,7 @@
             <i class="bi bi-lightning-charge"></i>Rutinas
         </a>
     </li>
+    {% if ver_finanzas %}
     <li class="nav-item">
         <a class="nav-link {% if 'producto' in url_name or 'pedido' in url_name %}active{% endif %}" href="{% url 'producto_list' %}">
             <i class="bi bi-shop"></i>Tienda
@@ -60,6 +63,7 @@
             <i class="bi bi-heart-pulse"></i>Servicios
         </a>
     </li>
+    {% endif %}
     <li class="nav-item">
         <a class="nav-link {% if 'consejo' in url_name %}active{% endif %}" href="{% url 'consejo_list' %}">
             <i class="bi bi-lightbulb"></i>Consejos
@@ -72,6 +76,7 @@
             <i class="bi bi-images"></i>Galería
         </a>
     </li>
+    {% if ver_finanzas %}
     <li class="nav-item">
         <a class="nav-link {% if 'equipo' in url_name %}active{% endif %}" href="{% url 'equipo_list' %}">
             <i class="bi bi-person-vcard"></i>Equipo
@@ -87,14 +92,17 @@
             <i class="bi bi-gear"></i>Administración Django
         </a>
     </li>
+    {% endif %}
 </ul>
 <div class="mt-4 d-flex flex-column gap-2">
+    {% if ver_finanzas %}
     <div class="view-as-label">Ver como</div>
     <div class="view-switch">
         <a href="{% url 'mi_cuenta' %}" class="view-switch-btn">Socio</a>
         <a href="{% url 'panel_kinesiologo' %}" class="view-switch-btn">Kine</a>
         <a href="{% url 'panel_nutricionista' %}" class="view-switch-btn">Nutri</a>
     </div>
+    {% endif %}
     {% if user.is_authenticated %}
         <div class="sidebar-user d-flex align-items-center gap-2 mt-1">
             <span class="avatar-circle">{{ user|initials }}</span>

@@ -20,7 +20,8 @@ def acceso_socio(request):
 
 def pendientes_admin(request):
     """Counts shown as badges in the sidebars: payments awaiting review for admins,
-    and a kinesiólogo's own payments awaiting approval."""
+    and a kinesiólogo's own payments awaiting approval. ver_finanzas separa al admin
+    del coach, que usa el mismo panel pero sin pagos, tienda ni configuración."""
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
         return {}
@@ -29,5 +30,5 @@ def pendientes_admin(request):
             kinesiologo=user, estado=PagoServicioKine.Estado.PENDIENTE
         ).count()}
     if user.rol == Usuario.Rol.ADMIN or user.is_staff:
-        return {"pagos_pendientes_nav": Pago.objects.filter(estado=Pago.Estado.PENDIENTE).count()}
+        return {"ver_finanzas": True, "pagos_pendientes_nav": Pago.objects.filter(estado=Pago.Estado.PENDIENTE).count()}
     return {}

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% load socios_extras %}
+{% block title %}Evaluación · {{ socio.nombre }} {{ socio.apellido }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .ev { display: flex; flex-direction: column; gap: 1.25rem; }
+    .ev-acciones .btn { min-height: 48px; display: inline-flex; align-items: center; }
+
+    .graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+    .chart { display: flex; align-items: flex-end; gap: .5rem; height: 120px; border-bottom: 1px solid var(--border); }
+    .chart-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .25rem; height: 100%; }
+    .chart-col span { font-size: .72rem; color: var(--muted); }
+    .chart-bar { width: 100%; max-width: 32px; border-radius: 6px 6px 1px 1px; background: var(--border-strong); }
+    .chart-col:last-child .chart-bar { background: var(--primary); }
+    .chart-labels { display: flex; gap: .5rem; margin-top: .3rem; }
+    .chart-labels span { flex: 1; min-width: 0; text-align: center; font-size: .7rem; color: var(--muted); }
+
+    .alertas { display: flex; flex-direction: column; gap: .4rem; margin-bottom: 1rem; }
+    .alerta { display: flex; gap: .6rem; align-items: flex-start; padding: .65rem .85rem; border-radius: 12px; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.25); }
+    .alerta i { color: var(--warning); }
+    .ana { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 1.5rem; }
+    .ana h3 { font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--primary-dark); margin: 0 0 .4rem; }
+    .ana dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem .9rem; margin: 0; font-size: .92rem; }
+    .ana dt { color: var(--muted); font-weight: 500; }
+    .ana dd { margin: 0; text-align: right; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ev">
+    <div class="small text-muted"><a href="{% url 'socio_list' %}" class="text-decoration-none">Socios</a> / <a href="{% url 'socio_detail' socio.pk %}" class="text-decoration-none">{{ socio.nombre }} {{ socio.apellido }}</a> / Evaluación</div>
+    <div class="page-header d-flex justify-content-between align-items-end flex-wrap gap-3 mb-0">
+        <div>
+            <h3 class="mb-0">Evaluación de {{ socio.nombre }}</h3>
+            <div class="text-muted">
+                {% if anamnesis.edad %}{{ anamnesis.edad }} años · {% endif %}{% if anamnesis.sexo %}{{ anamnesis.get_sexo_display }} · {% endif %}{{ evaluaciones|length }} medicion{{ evaluaciones|length|pluralize:"es" }}
+            </div>
+        </div>
+        <div class="ev-acciones d-flex gap-2 flex-wrap">
+            <a href="{% url 'anamnesis_editar' socio.pk %}" class="btn btn-outline-secondary"><i class="bi bi-clipboard2-pulse me-1" aria-hidden="true"></i>{% if anamnesis %}Editar anamnesis{% else %}Llenar anamnesis{% endif %}</a>
+            <a href="{% url 'evaluacion_fisica_nueva' socio.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nueva medición</a>
+        </div>
+    </div>
+
+    {% include "socios/_progreso_fisico.html" with editable=True %}
+
+    {% if graficos %}
+        <section class="graficos" aria-label="Gráficos de progreso">
+            {% for g in graficos %}
+                <div class="ev-panel">
+                    <div class="d-flex justify-content-between align-items-baseline mb-2">
+                        <h2 class="ev-titulo mb-0">{{ g.nombre }}</h2>
+                        <span class="small text-muted">{{ g.unidad }}</span>
+                    </div>
+                    <div class="chart" role="img" aria-label="{{ g.nombre }}: {% for p in g.puntos %}{{ p.fecha|date:'j M' }} {{ p.valor|floatformat:'-1' }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                        {% for p in g.puntos %}
+                            <div class="chart-col"><span>{{ p.valor|floatformat:"-1" }}</span><div class="chart-bar" style="height: {{ p.alto }}%;"></div></div>
+                        {% endfor %}
+                    </div>
+                    <div class="chart-labels" aria-hidden="true">{% for p in g.puntos %}<span>{{ p.fecha|date:"j/n" }}</span>{% endfor %}</div>
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+
+    <section class="ev-panel" aria-labelledby="anaTitulo">
+        <div class="d-flex justify-content-between align-items-baseline gap-2">
+            <h2 class="ev-titulo" id="anaTitulo">Anamnesis</h2>
+            {% if anamnesis %}<span class="small text-muted">Actualizada el {{ anamnesis.actualizada|date:"j M Y" }}{% if anamnesis.actualizada_por %} por {{ anamnesis.actualizada_por.nombre }}{% endif %}</span>{% endif %}
+        </div>
+        {% if anamnesis %}
+            {% if anamnesis.alertas %}
+                <div class="alertas">
+                    {% for tipo, texto in anamnesis.alertas %}
+                        <div class="alerta"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span><strong>{{ tipo }}:</strong> {{ texto }}</span></div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <div class="ana">
+                <div>
+                    <h3>Datos</h3>
+                    <dl>
+                        <dt>Teléfono</dt><dd>{{ socio.telefono|default:"—" }}</dd>
+                        <dt>Emergencia</dt><dd>{{ anamnesis.contacto_emergencia|default:"—" }}</dd>
+                        <dt>Profesión</dt><dd>{{ anamnesis.profesion|default:"—" }}</dd>
+                    </dl>
+                </div>
+                <div>
+                    <h3>Historial médico</h3>
+                    <dl>
+                        <dt>Alergias</dt><dd>{% if anamnesis.tiene_alergias %}{{ anamnesis.alergias|default:"Sí" }}{% elif anamnesis.tiene_alergias is False %}No{% else %}—{% endif %}</dd>
+                        <dt>Patologías</dt><dd>{{ anamnesis.patologias|default:"—" }}</dd>
+                        <dt>Lesiones</dt><dd>{{ anamnesis.lesiones|default:"—" }}</dd>
+                    </dl>
+                </div>
+                <div>
+                    <h3>Hábitos de vida</h3>
+                    <dl>
+                        <dt>Primera vez en gimnasio</dt><dd>{% if anamnesis.primera_vez_gimnasio %}Sí{% elif anamnesis.primera_vez_gimnasio is False %}No{% else %}—{% endif %}</dd>
+                        <dt>Actividad física</dt><dd>{{ anamnesis.get_actividad_fisica_display|default:"—" }}</dd>
+                        <dt>Se traslada</dt><dd>{{ anamnesis.transporte|default:"—" }}</dd>
+                        <dt>Trabaja</dt><dd>{% if anamnesis.horas_trabajo is not None %}{{ anamnesis.horas_trabajo|floatformat:"-1" }} h/día{% else %}—{% endif %}</dd>
+                        <dt>Duerme</dt><dd>{% if anamnesis.horas_sueno is not None %}{{ anamnesis.horas_sueno|floatformat:"-1" }} h{% else %}—{% endif %}</dd>
+                    </dl>
+                </div>
+                <div>
+                    <h3>Nutrición</h3>
+                    <dl>
+                        <dt>Comidas al día</dt><dd>{{ anamnesis.comidas_dia|default_if_none:"—" }}</dd>
+                        <dt>Frutas y verduras</dt><dd>{{ anamnesis.get_frutas_verduras_display|default:"—" }}</dd>
+                        <dt>Alcohol</dt><dd>{% if anamnesis.alcohol %}Sí{% if anamnesis.alcohol_cantidad %} · {{ anamnesis.alcohol_cantidad }}{% endif %}{% elif anamnesis.alcohol is False %}No{% else %}—{% endif %}</dd>
+                        <dt>Fuma</dt><dd>{% if anamnesis.fuma %}Sí{% if anamnesis.fuma_cantidad %} · {{ anamnesis.fuma_cantidad }}{% endif %}{% elif anamnesis.fuma is False %}No{% else %}—{% endif %}</dd>
+                        <dt>Se alimenta sano</dt><dd>{{ anamnesis.get_alimentacion_sana_display|default:"—" }}</dd>
+                    </dl>
+                </div>
+            </div>
+        {% else %}
+            {% include "socios/_empty_state.html" with icon="bi-clipboard2-pulse" text="Falta la anamnesis: historial médico, hábitos y nutrición." %}
+            <div class="text-center"><a href="{% url 'anamnesis_editar' socio.pk %}" class="btn btn-primary" style="min-height: 48px; display: inline-flex; align-items: center;">Llenar anamnesis</a></div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

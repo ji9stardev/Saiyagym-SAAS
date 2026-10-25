@@ -1,0 +1,52 @@
+{% load socios_extras %}
+{# Resumen de logros + tabla de mediciones (una columna por fecha). Lo usan el coach y el socio. #}
+{% if resumen %}
+    <section class="ev-panel" aria-labelledby="logrosTitulo">
+        <h2 class="ev-titulo" id="logrosTitulo">Desde la primera medición ({{ evaluaciones.0.fecha|date:"j M Y" }})</h2>
+        <div class="logros">
+            {% for r in resumen %}
+                <div class="logro">
+                    <span class="small text-muted">{{ r.nombre }}</span>
+                    <span class="logro-valor tono-{{ r.tono }}">{{ r.delta|con_signo }}{% if r.unidad %} <small style="font-size: .9rem;">{{ r.unidad }}</small>{% endif %}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
+
+<section class="ev-panel" aria-labelledby="medTitulo">
+    <h2 class="ev-titulo" id="medTitulo">Mediciones</h2>
+    {% if evaluaciones %}
+        <div class="hoja" id="hoja">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="metrica" scope="col">Fecha</th>
+                        {% for e in evaluaciones %}
+                            <th scope="col">{% if editable %}<a href="{% url 'evaluacion_fisica_editar' e.pk %}" aria-label="Editar la medición del {{ e.fecha|date:'j \d\e F Y' }}">{{ e.fecha|date:"d-m-y" }} <i class="bi bi-pencil" aria-hidden="true"></i></a>{% else %}{{ e.fecha|date:"d-m-y" }}{% endif %}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in filas %}
+                        <tr>
+                            <th class="metrica" scope="row">{{ f.nombre }}{% if f.unidad %} <span class="text-muted fw-normal">({{ f.unidad }})</span>{% endif %}</th>
+                            {% for c in f.celdas %}
+                                <td class="{% if forloop.last %}ultima{% endif %}">
+                                    {% if c.valor is not None %}
+                                        <span class="v">{{ c.valor|floatformat:"-1" }}</span>
+                                        {% if c.delta is not None %}<span class="d tono-{{ c.tono }}">{{ c.delta|con_signo }}</span>{% endif %}
+                                    {% else %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="small text-muted mt-2">Verde = mejoró y rojo = empeoró respecto de la medición anterior. El peso y el IMC se muestran sin color porque depende del objetivo.</div>
+    {% else %}
+        {% if editable %}{% include "socios/_empty_state.html" with icon="bi-clipboard2-data" text="Aún no hay mediciones. Registra la primera con los datos de la balanza." %}{% else %}{% include "socios/_empty_state.html" with icon="bi-clipboard2-data" text="Aún no tienes mediciones. Pídele a tu coach tu evaluación." %}{% endif %}
+    {% endif %}
+</section>
+

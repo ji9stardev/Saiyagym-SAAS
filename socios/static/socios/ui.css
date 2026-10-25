@@ -78,6 +78,31 @@
 .opcion-sheet:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
 .opcion-sheet:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 
+/* ---------- Progreso físico (evaluación del coach) ---------- */
+.ev-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem; }
+.ev-titulo { margin: 0 0 .9rem; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.logros { display: flex; flex-wrap: wrap; gap: .5rem; }
+.logro { display: flex; flex-direction: column; padding: .7rem 1rem; border-radius: 14px; background: var(--surface-2); min-width: 120px; }
+.logro-valor { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+.tono-bien { color: var(--success); }
+.tono-mal { color: var(--danger); }
+.tono-neutro { color: var(--text-2); }
+
+/* Tabla como la hoja: métricas en filas, una columna por fecha. La primera columna queda fija
+   y en el celular la tabla se desplaza de lado dentro de su caja (no la página). */
+.hoja { overflow-x: auto; border-radius: 14px; border: 1px solid var(--border); }
+.hoja table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+.hoja th, .hoja td { padding: .6rem .85rem; border-bottom: 1px solid var(--border); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.hoja tr:last-child td, .hoja tr:last-child th { border-bottom: none; }
+.hoja thead th { background: var(--surface-2); font-size: .8rem; color: var(--text-2); font-weight: 600; }
+.hoja thead th a { color: var(--text-2); text-decoration: none; display: inline-flex; align-items: center; gap: .3rem; min-height: 32px; }
+.hoja thead th a:hover { color: var(--primary); }
+.hoja .metrica { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; font-weight: 600; color: var(--text-2); font-size: .85rem; }
+.hoja thead .metrica { background: var(--surface-2); }
+.hoja td .v { font-weight: 600; }
+.hoja td .d { display: block; font-size: .72rem; font-weight: 700; }
+.hoja td.ultima { background: var(--primary-soft); }
+
 /* ---------- Esqueletos de carga ---------- */
 .skeleton { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 10px; }
 .skeleton::after {

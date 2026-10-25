@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% load socios_extras %}
+{% block title %}Anamnesis · {{ socio.nombre }} {{ socio.apellido }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .ana-form { max-width: 820px; display: flex; flex-direction: column; gap: 1rem; }
+    .ana-sec { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem 1.25rem; }
+    .ana-sec h2 { grid-column: 1 / -1; margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .ana-sec .ancho { grid-column: 1 / -1; }
+    .ana-sec .form-control { min-height: 48px; }
+    .op-campo { margin: 0; }
+    .op-campo legend { font-size: .9rem; font-weight: 500; margin-bottom: .4rem; float: none; }
+    .op-grupo { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .op { margin: 0; position: relative; }
+    .op input { position: absolute; opacity: 0; pointer-events: none; }
+    .op span { display: inline-flex; align-items: center; justify-content: center; min-width: 72px; min-height: 48px; padding: 0 1rem; border-radius: 14px;
+        background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; color: var(--text-2); cursor: pointer; user-select: none; }
+    .op input:checked + span { background: var(--primary-soft); border-color: var(--primary); color: #ff8a3d; }
+    .op input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .ana-pie { position: sticky; bottom: 0; z-index: 5; display: flex; gap: .5rem; padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+    .ana-pie .btn { min-height: 52px; flex: 1; max-width: 260px; }
+    .detalle-condicional[hidden] { display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="small text-muted mb-2"><a href="{% url 'socio_list' %}" class="text-decoration-none">Socios</a> / <a href="{% url 'socio_evaluacion' socio.pk %}" class="text-decoration-none">{{ socio.nombre }} {{ socio.apellido }}</a> / Anamnesis</div>
+<div class="page-header mb-3">
+    <h3 class="mb-0">Anamnesis de {{ socio.nombre }} {{ socio.apellido }}</h3>
+    <div class="text-muted">RUT {{ socio.rut }}{% if socio.telefono %} · {{ socio.telefono }}{% endif %}</div>
+</div>
+
+<form method="post" class="ana-form" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+    <section class="ana-sec" aria-labelledby="s1">
+        <h2 id="s1">Datos personales</h2>
+        {% include "socios/_opciones.html" with campo=form.sexo %}
+        <div>{% include "socios/_field.html" with field=form.fecha_nacimiento %}</div>
+        <div>{% include "socios/_field.html" with field=form.contacto_emergencia %}</div>
+        <div>{% include "socios/_field.html" with field=form.profesion %}</div>
+    </section>
+
+    <section class="ana-sec" aria-labelledby="s2">
+        <h2 id="s2">Historial médico</h2>
+        <div class="ancho d-flex flex-wrap gap-3 align-items-end">
+            <div data-condicion="tiene_alergias">{% include "socios/_opciones.html" with campo=form.tiene_alergias %}</div>
+            <div class="flex-grow-1 detalle-condicional" data-detalle="tiene_alergias">{% include "socios/_field.html" with field=form.alergias %}</div>
+        </div>
+        <div>{% include "socios/_field.html" with field=form.patologias %}</div>
+        <div>{% include "socios/_field.html" with field=form.lesiones %}</div>
+    </section>
+
+    <section class="ana-sec" aria-labelledby="s3">
+        <h2 id="s3">Hábitos de vida</h2>
+        {% include "socios/_opciones.html" with campo=form.primera_vez_gimnasio %}
+        {% include "socios/_opciones.html" with campo=form.actividad_fisica %}
+        <div>{% include "socios/_field.html" with field=form.transporte %}</div>
+        <div class="d-flex gap-3">
+            <div class="flex-grow-1">{% include "socios/_field.html" with field=form.horas_trabajo %}</div>
+            <div class="flex-grow-1">{% include "socios/_field.html" with field=form.horas_sueno %}</div>
+        </div>
+    </section>
+
+    <section class="ana-sec" aria-labelledby="s4">
+        <h2 id="s4">Nutrición</h2>
+        <div>{% include "socios/_field.html" with field=form.comidas_dia %}</div>
+        {% include "socios/_opciones.html" with campo=form.frutas_verduras %}
+        <div class="d-flex flex-wrap gap-3 align-items-end">
+            <div data-condicion="alcohol">{% include "socios/_opciones.html" with campo=form.alcohol %}</div>
+            <div class="flex-grow-1 detalle-condicional" data-detalle="alcohol">{% include "socios/_field.html" with field=form.alcohol_cantidad %}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-3 align-items-end">
+            <div data-condicion="fuma">{% include "socios/_opciones.html" with campo=form.fuma %}</div>
+            <div class="flex-grow-1 detalle-condicional" data-detalle="fuma">{% include "socios/_field.html" with field=form.fuma_cantidad %}</div>
+        </div>
+        {% include "socios/_opciones.html" with campo=form.alimentacion_sana %}
+    </section>
+
+    <div class="ana-pie">
+        <a href="{% url 'socio_evaluacion' socio.pk %}" class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center">Cancelar</a>
+        <button type="submit" class="btn btn-primary">Guardar anamnesis</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    // Tocar la opción ya marcada la desmarca (para dejar la pregunta sin responder).
+    document.querySelectorAll('.op input[type=radio]').forEach(function (r) {
+        var marcado = r.checked;
+        r.addEventListener('pointerdown', function () { marcado = r.checked; });
+        r.addEventListener('click', function () {
+            if (marcado) { r.checked = false; r.dispatchEvent(new Event('change', { bubbles: true })); }
+            marcado = r.checked;
+        });
+    });
+    // "¿Cuáles?" y "Cantidad por semana" solo aparecen si la respuesta es Sí.
+    document.querySelectorAll('[data-condicion]').forEach(function (caja) {
+        var detalle = document.querySelector('[data-detalle="' + caja.dataset.condicion + '"]');
+        function mostrar() {
+            var si = caja.querySelector('input[value="True"]');
+            detalle.hidden = !(si && si.checked);
+        }
+        caja.addEventListener('change', mostrar);
+        mostrar();
+    });
+})();
+</script>
+{% endblock %}

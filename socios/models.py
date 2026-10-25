@@ -32,6 +32,7 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         ADMIN = "admin", "Administrador"
         KINESIOLOGO = "kinesiologo", "Kinesiólogo"
         NUTRICIONISTA = "nutricionista", "Nutricionista"
+        COACH = "coach", "Coach"
 
     rut = models.CharField(max_length=12, unique=True)
     codigo_socio = models.CharField(
@@ -890,17 +891,36 @@ class ConfiguracionSitio(models.Model):
 
 
 class EvaluacionFisica(models.Model):
-    """Control físico periódico (peso, % grasa, masa muscular) registrado por un profesional."""
+    """Control físico periódico registrado por el coach o un profesional. Los datos de
+    composición corporal suelen venir de la balanza de bioimpedancia."""
 
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="evaluaciones_fisicas")
     profesional = models.ForeignKey(
         Usuario, on_delete=models.SET_NULL, null=True, blank=True, related_name="evaluaciones_realizadas",
     )
     fecha = models.DateField(default=date.today)
-    peso_kg = models.DecimalField(max_digits=5, decimal_places=1)
-    grasa_porcentaje = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    altura_cm = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True, verbose_name="Altura (cm)")
+    peso_kg = models.DecimalField(max_digits=5, decimal_places=1, verbose_name="Peso (kg)")
+    grasa_porcentaje = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True, verbose_name="% grasa")
+    musculo_porcentaje = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True, verbose_name="% músculo")
     masa_muscular_kg = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    kcal = models.PositiveIntegerField(null=True, blank=True, verbose_name="Kcal (metabolismo basal)")
+    edad_biologica = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Edad biológica")
+    grasa_visceral = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Grasa visceral")
     notas = models.CharField(max_length=300, blank=True)
+
+    # Filas de la tabla de progreso: (campo, nombre, unidad, qué dirección es mejora).
+    # "baja"/"sube" pintan verde o rojo; None muestra el cambio sin juzgarlo (el peso depende del objetivo).
+    METRICAS = [
+        ("altura_cm", "Altura", "cm", None),
+        ("peso_kg", "Peso", "kg", None),
+        ("imc", "IMC", "", None),
+        ("grasa_porcentaje", "% Graso", "%", "baja"),
+        ("musculo_porcentaje", "% Muscular", "%", "sube"),
+        ("kcal", "Kcal", "", "sube"),
+        ("edad_biologica", "Edad bio", "años", "baja"),
+        ("grasa_visceral", "Visceral", "", "baja"),
+    ]
 
     class Meta:
         ordering = ["-fecha", "-id"]
@@ -909,6 +929,83 @@ class EvaluacionFisica(models.Model):
 
     def __str__(self):
         return f"{self.usuario} - {self.fecha} ({self.peso_kg} kg)"
+
+    @property
+    def imc(self):
+        if not self.altura_cm or not self.peso_kg:
+            return None
+        metros = self.altura_cm / 100
+        return round(self.peso_kg / (metros * metros), 1)
+
+
+class Anamnesis(models.Model):
+    """Ficha de ingreso que llena el coach: salud, hábitos y nutrición del socio.
+    Es una sola por socio y se actualiza cuando algo cambia."""
+
+    class Nivel(models.TextChoices):
+        BAJO = "bajo", "Bajo"
+        MODERADO = "moderado", "Moderado"
+        ALTO = "alto", "Alto"
+
+    class Respuesta(models.TextChoices):
+        SI = "si", "Sí"
+        NO = "no", "No"
+        A_VECES = "a_veces", "Más o menos"
+
+    socio = models.OneToOneField(Usuario, on_delete=models.CASCADE, related_name="anamnesis")
+    actualizada_por = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    actualizada = models.DateTimeField(auto_now=True)
+
+    sexo = models.CharField(max_length=1, choices=[("F", "Femenino"), ("M", "Masculino")], blank=True)
+    fecha_nacimiento = models.DateField(null=True, blank=True)
+    contacto_emergencia = models.CharField(max_length=120, blank=True, verbose_name="En caso de emergencia llamar a")
+    profesion = models.CharField(max_length=120, blank=True, verbose_name="Profesión o trabajo")
+
+    tiene_alergias = models.BooleanField(null=True, verbose_name="¿Alergias?")
+    alergias = models.CharField(max_length=200, blank=True, verbose_name="¿Cuáles?")
+    patologias = models.CharField(max_length=200, blank=True, verbose_name="Patologías o enfermedades hereditarias")
+    lesiones = models.CharField(max_length=200, blank=True, verbose_name="Lesiones")
+
+    primera_vez_gimnasio = models.BooleanField(null=True, verbose_name="¿Primera vez en un gimnasio?")
+    actividad_fisica = models.CharField(max_length=10, choices=Nivel.choices, blank=True, verbose_name="Actividad física")
+    transporte = models.CharField(max_length=80, blank=True, verbose_name="Cómo se traslada")
+    horas_trabajo = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True, verbose_name="Horas de trabajo al día")
+    horas_sueno = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True, verbose_name="Horas de sueño")
+
+    comidas_dia = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Comidas al día")
+    frutas_verduras = models.CharField(max_length=10, choices=Nivel.choices, blank=True, verbose_name="Frutas y verduras a la semana")
+    alcohol = models.BooleanField(null=True, verbose_name="¿Bebe alcohol?")
+    alcohol_cantidad = models.CharField(max_length=80, blank=True, verbose_name="Cantidad por semana")
+    fuma = models.BooleanField(null=True, verbose_name="¿Fuma?")
+    fuma_cantidad = models.CharField(max_length=80, blank=True, verbose_name="Cantidad por semana")
+    alimentacion_sana = models.CharField(max_length=10, choices=Respuesta.choices, blank=True, verbose_name="¿Se alimenta de forma sana?")
+
+    class Meta:
+        verbose_name = "Anamnesis"
+        verbose_name_plural = "Anamnesis"
+
+    def __str__(self):
+        return f"Anamnesis de {self.socio}"
+
+    @property
+    def edad(self):
+        if not self.fecha_nacimiento:
+            return None
+        hoy = date.today()
+        n = self.fecha_nacimiento
+        return hoy.year - n.year - ((hoy.month, hoy.day) < (n.month, n.day))
+
+    @property
+    def alertas(self):
+        """Lo que un kine o una nutri deben saber antes de atender."""
+        items = []
+        if self.lesiones:
+            items.append(("Lesión", self.lesiones))
+        if self.patologias and self.patologias.strip().lower() not in ("no", "ninguna", "ninguno", "-"):
+            items.append(("Patologías", self.patologias))
+        if self.tiene_alergias and self.alergias:
+            items.append(("Alergias", self.alergias))
+        return items
 
 
 # ---------- Panel de profesionales (kinesiólogo, nutricionista) ----------

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load socios_extras %}
+{% block title %}{% if evaluacion %}Editar medición{% else %}Nueva medición{% endif %} · {{ socio.nombre }} - Gimnasio{% endblock %}
+
+{% block extra_head %}
+<style>
+    .med { max-width: 720px; display: flex; flex-direction: column; gap: 1rem; }
+    .med-sec { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    @media (min-width: 768px) { .med-sec { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .med-sec h2 { grid-column: 1 / -1; margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+    .med-sec .ancho { grid-column: 1 / -1; }
+    .med-sec .form-control { min-height: 52px; font-size: 1.15rem; font-weight: 600; }
+    .anterior { font-size: .78rem; color: var(--muted); margin-top: .25rem; }
+    .imc-vivo { grid-column: 1 / -1; display: flex; align-items: baseline; gap: .6rem; padding: .7rem 1rem; border-radius: 12px; background: var(--surface-2); }
+    .imc-vivo strong { font-family: var(--font-display); font-size: 1.6rem; }
+    .med-pie { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .med-pie .btn { min-height: 52px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="small text-muted mb-2"><a href="{% url 'socio_list' %}" class="text-decoration-none">Socios</a> / <a href="{% url 'socio_evaluacion' socio.pk %}" class="text-decoration-none">{{ socio.nombre }} {{ socio.apellido }}</a> / Medición</div>
+<div class="page-header mb-3">
+    <h3 class="mb-0">{% if evaluacion %}Editar medición{% else %}Nueva medición{% endif %}</h3>
+    <div class="text-muted">{{ socio.nombre }} {{ socio.apellido }}{% if anterior %} · anterior: {{ anterior.fecha|date:"j M Y" }}{% endif %}</div>
+</div>
+
+<form method="post" class="med" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <section class="med-sec" aria-labelledby="m1">
+        <h2 id="m1">Medidas</h2>
+        <div>{% include "socios/_field.html" with field=form.fecha %}</div>
+        <div>
+            {% include "socios/_field.html" with field=form.altura_cm %}
+        </div>
+        <div>
+            {% include "socios/_field.html" with field=form.peso_kg %}
+            {% if anterior %}<div class="anterior">Anterior: {{ anterior.peso_kg|floatformat:"-1" }} kg</div>{% endif %}
+        </div>
+        <div class="imc-vivo" aria-live="polite"><span class="text-muted">IMC</span><strong id="imcVivo">—</strong><span class="small text-muted" id="imcTexto"></span></div>
+    </section>
+
+    <section class="med-sec" aria-labelledby="m2">
+        <h2 id="m2">Balanza de bioimpedancia</h2>
+        <div>
+            {% include "socios/_field.html" with field=form.grasa_porcentaje %}
+            {% if anterior.grasa_porcentaje is not None %}<div class="anterior">Anterior: {{ anterior.grasa_porcentaje|floatformat:"-1" }}%</div>{% endif %}
+        </div>
+        <div>
+            {% include "socios/_field.html" with field=form.musculo_porcentaje %}
+            {% if anterior.musculo_porcentaje is not None %}<div class="anterior">Anterior: {{ anterior.musculo_porcentaje|floatformat:"-1" }}%</div>{% endif %}
+        </div>
+        <div>
+            {% include "socios/_field.html" with field=form.kcal %}
+            {% if anterior.kcal %}<div class="anterior">Anterior: {{ anterior.kcal }}</div>{% endif %}
+        </div>
+        <div>
+            {% include "socios/_field.html" with field=form.edad_biologica %}
+            {% if anterior.edad_biologica %}<div class="anterior">Anterior: {{ anterior.edad_biologica }}</div>{% endif %}
+        </div>
+        <div>
+            {% include "socios/_field.html" with field=form.grasa_visceral %}
+            {% if anterior.grasa_visceral %}<div class="anterior">Anterior: {{ anterior.grasa_visceral }}</div>{% endif %}
+        </div>
+        <div class="ancho">{% include "socios/_field.html" with field=form.notas %}</div>
+    </section>
+
+    <div class="med-pie">
+        <button type="submit" class="btn btn-primary flex-grow-1" style="max-width: 280px;">Guardar medición</button>
+        <a href="{% url 'socio_evaluacion' socio.pk %}" class="btn btn-outline-secondary d-inline-flex align-items-center">Cancelar</a>
+        {% if evaluacion %}
+            <button type="submit" name="eliminar" value="1" class="btn btn-outline-danger ms-auto" formnovalidate onclick="return confirm('¿Eliminar la medición del {{ evaluacion.fecha|date:'j M Y' }}?');">Eliminar</button>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    // IMC en vivo mientras se escriben altura y peso.
+    var altura = document.getElementById('{{ form.altura_cm.id_for_label }}');
+    var peso = document.getElementById('{{ form.peso_kg.id_for_label }}');
+    var salida = document.getElementById('imcVivo'), texto = document.getElementById('imcTexto');
+    function calcular() {
+        var a = parseFloat((altura.value || '').replace(',', '.')) / 100;
+        var p = parseFloat((peso.value || '').replace(',', '.'));
+        if (!a || !p) { salida.textContent = '—'; texto.textContent = ''; return; }
+        var imc = p / (a * a);
+        salida.textContent = imc.toFixed(1).replace('.', ',');
+        texto.textContent = imc < 18.5 ? 'Bajo peso' : imc < 25 ? 'Normal' : imc < 30 ? 'Sobrepeso' : 'Obesidad';
+    }
+    altura.addEventListener('input', calcular);
+    peso.addEventListener('input', calcular);
+    calcular();
+})();
+</script>
+{% endblock %}

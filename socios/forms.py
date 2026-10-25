@@ -7,6 +7,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.forms import inlineformset_factory, modelformset_factory
 
 from .models import (
+    Anamnesis,
     ConfiguracionSitio,
     Consejo,
     Ejercicio,
@@ -97,6 +98,7 @@ class PersonalCreateForm(UserCreationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["rol"].choices = [
+            (Usuario.Rol.COACH, "Coach (ve todo menos finanzas)"),
             (Usuario.Rol.KINESIOLOGO, "Kinesiólogo"),
             (Usuario.Rol.NUTRICIONISTA, "Nutricionista"),
         ]
@@ -386,7 +388,7 @@ class EvaluacionNutricionalForm(forms.ModelForm):
             "diagnostico": forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Estado nutricional, hábitos a corregir…"}),
         }
 
-    def __init__(self, *args, previa=None, **kwargs):
+    def __init__(self, *args, previa=None, medicion=None, anamnesis=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["objetivo"].choices = EvaluacionNutricional.Objetivo.choices
         self.fields["sexo"].choices = EvaluacionNutricional.Sexo.choices
@@ -404,6 +406,23 @@ class EvaluacionNutricionalForm(forms.ModelForm):
                 valor = getattr(previa, campo)
                 self.initial.setdefault(campo, str(valor) if campo == "factor_actividad" else valor)
             self.initial.setdefault("tipo", EvaluacionNutricional.Tipo.CONTROL)
+
+        # Lo que ya midió el coach (balanza) y anotó en la anamnesis no se vuelve a preguntar.
+        if medicion and not self.is_bound:
+            for destino, origen in (("peso_kg", "peso_kg"), ("talla_cm", "altura_cm"), ("grasa_pct", "grasa_porcentaje"),
+                                    ("grasa_visceral", "grasa_visceral"), ("edad_metabolica", "edad_biologica")):
+                valor = getattr(medicion, origen)
+                if valor is not None:
+                    self.initial[destino] = valor
+        if anamnesis and not self.is_bound:
+            if anamnesis.sexo:
+                self.initial.setdefault("sexo", anamnesis.sexo)
+            if anamnesis.edad:
+                self.initial.setdefault("edad", anamnesis.edad)
+            if anamnesis.patologias:
+                self.initial.setdefault("enfermedades", anamnesis.patologias)
+            if anamnesis.tiene_alergias and anamnesis.alergias:
+                self.initial.setdefault("alergias", anamnesis.alergias)
 
         for i, tiempo in enumerate(EvaluacionNutricional.TIEMPOS_COMIDA):
             self.fields[f"r24_hora_{i}"] = forms.CharField(
@@ -587,6 +606,7 @@ RUT_RE = re.compile(r"^\d{7,8}-[\dK]$")
 CARGOS_CON_CUENTA = {
     MiembroEquipo.Cargo.KINESIOLOGO: Usuario.Rol.KINESIOLOGO,
     MiembroEquipo.Cargo.NUTRICIONISTA: Usuario.Rol.NUTRICIONISTA,
+    MiembroEquipo.Cargo.PERSONAL_TRAINER: Usuario.Rol.COACH,
 }
 
 
@@ -869,3 +889,64 @@ class UsuarioPasswordResetForm(PasswordResetForm):
         for usuario in Usuario.objects.filter(email__iexact=email, activo=True):
             if usuario.has_usable_password():
                 yield usuario
+
+
+SI_NO = [(True, "Sí"), (False, "No")]
+
+
+class AnamnesisForm(forms.ModelForm):
+    """Ficha de ingreso que llena el coach (la hoja "Anamnesis SaiyaGYM")."""
+
+    class Meta:
+        model = Anamnesis
+        exclude = ["socio", "actualizada_por", "actualizada"]
+        widgets = {
+            "sexo": forms.RadioSelect,
+            "fecha_nacimiento": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
+            "contacto_emergencia": forms.TextInput(attrs={"class": "form-control", "placeholder": "Nombre y teléfono"}),
+            "profesion": forms.TextInput(attrs={"class": "form-control"}),
+            "tiene_alergias": forms.RadioSelect(choices=SI_NO),
+            "alergias": forms.TextInput(attrs={"class": "form-control", "placeholder": "Medicamentos, alimentos…"}),
+            "patologias": forms.TextInput(attrs={"class": "form-control", "placeholder": "Diabetes, hipertensión… o Ninguna"}),
+            "lesiones": forms.TextInput(attrs={"class": "form-control", "placeholder": "Ej: Artrosis de cadera derecha"}),
+            "primera_vez_gimnasio": forms.RadioSelect(choices=SI_NO),
+            "actividad_fisica": forms.RadioSelect,
+            "transporte": forms.TextInput(attrs={"class": "form-control", "placeholder": "Caminando, bus, auto, bicicleta…"}),
+            "horas_trabajo": forms.NumberInput(attrs={"class": "form-control", "step": "0.5", "min": "0", "max": "24", "inputmode": "decimal"}),
+            "horas_sueno": forms.NumberInput(attrs={"class": "form-control", "step": "0.5", "min": "0", "max": "24", "inputmode": "decimal"}),
+            "comidas_dia": forms.NumberInput(attrs={"class": "form-control", "min": "0", "max": "12", "inputmode": "numeric"}),
+            "frutas_verduras": forms.RadioSelect,
+            "alcohol": forms.RadioSelect(choices=SI_NO),
+            "alcohol_cantidad": forms.TextInput(attrs={"class": "form-control"}),
+            "fuma": forms.RadioSelect(choices=SI_NO),
+            "fuma_cantidad": forms.TextInput(attrs={"class": "form-control", "placeholder": "Ej: una cajetilla"}),
+            "alimentacion_sana": forms.RadioSelect,
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Los campos de opciones no muestran la opción vacía "---------".
+        for nombre in ("sexo", "actividad_fisica", "frutas_verduras", "alimentacion_sana"):
+            self.fields[nombre].choices = [c for c in self.fields[nombre].choices if c[0]]
+        for nombre in ("tiene_alergias", "primera_vez_gimnasio", "alcohol", "fuma"):
+            self.fields[nombre].required = False
+
+
+class EvaluacionFisicaForm(forms.ModelForm):
+    """Una columna de la tabla de mediciones: los datos de la balanza de bioimpedancia."""
+
+    class Meta:
+        model = EvaluacionFisica
+        fields = ["fecha", "altura_cm", "peso_kg", "grasa_porcentaje", "musculo_porcentaje", "kcal",
+                  "edad_biologica", "grasa_visceral", "notas"]
+        widgets = {
+            "fecha": forms.DateInput(attrs={"type": "date", "class": "form-control"}, format="%Y-%m-%d"),
+            "altura_cm": forms.NumberInput(attrs={"class": "form-control", "step": "0.5", "min": "50", "max": "250", "inputmode": "decimal", "placeholder": "150"}),
+            "peso_kg": forms.NumberInput(attrs={"class": "form-control", "step": "0.1", "min": "20", "max": "350", "inputmode": "decimal"}),
+            "grasa_porcentaje": forms.NumberInput(attrs={"class": "form-control", "step": "0.1", "min": "1", "max": "75", "inputmode": "decimal"}),
+            "musculo_porcentaje": forms.NumberInput(attrs={"class": "form-control", "step": "0.1", "min": "5", "max": "75", "inputmode": "decimal"}),
+            "kcal": forms.NumberInput(attrs={"class": "form-control", "min": "500", "max": "5000", "inputmode": "numeric"}),
+            "edad_biologica": forms.NumberInput(attrs={"class": "form-control", "min": "10", "max": "100", "inputmode": "numeric"}),
+            "grasa_visceral": forms.NumberInput(attrs={"class": "form-control", "min": "1", "max": "60", "inputmode": "numeric"}),
+            "notas": forms.TextInput(attrs={"class": "form-control", "placeholder": "Opcional"}),
+        }

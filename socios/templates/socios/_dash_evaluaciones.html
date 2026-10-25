@@ -1,0 +1,32 @@
+{% load socios_extras %}
+<section class="dash-panel" id="evaluaciones" aria-labelledby="evalTitulo">
+    <div class="dash-panel-head">
+        <h2 class="dash-title" id="evalTitulo">Evaluaciones por hacer</h2>
+        <a href="{% url 'socio_list' %}" class="dash-link">Ver socios</a>
+    </div>
+    <div style="max-height: 320px; overflow-y: auto;">
+        {% for v in controles_vencidos %}
+            <a href="{% url 'socio_evaluacion' v.socio.pk %}" class="row-link">
+                <span class="avatar-sm m-0">{{ v.socio|initials }}</span>
+                <span class="flex-grow-1 overflow-hidden">
+                    <span class="d-block fw-semibold text-truncate">{{ v.socio.nombre }} {{ v.socio.apellido }}</span>
+                    <span class="d-block small text-muted">Última medición hace {{ v.dias }} días</span>
+                </span>
+                <span class="pill" style="background: rgba(248,113,113,.12); color: var(--danger);">Control</span>
+            </a>
+        {% endfor %}
+        {% for s in sin_evaluacion %}
+            <a href="{% url 'socio_evaluacion' s.pk %}" class="row-link">
+                <span class="avatar-sm m-0">{{ s|initials }}</span>
+                <span class="flex-grow-1 overflow-hidden">
+                    <span class="d-block fw-semibold text-truncate">{{ s.nombre }} {{ s.apellido }}</span>
+                    <span class="d-block small text-muted">Sin evaluación inicial</span>
+                </span>
+                <span class="pill pill-warn">Inicial</span>
+            </a>
+        {% endfor %}
+        {% if not controles_vencidos and not sin_evaluacion %}
+            {% include "socios/_empty_state.html" with icon="bi-clipboard2-check" text="Todos los socios activos tienen su evaluación al día." %}
+        {% endif %}
+    </div>
+</section>

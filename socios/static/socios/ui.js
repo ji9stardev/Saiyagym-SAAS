@@ -24,6 +24,11 @@
         });
     });
 
+    /* Tabla de progreso: abre mostrando la medición más reciente (a la derecha), como al dar vuelta la hoja. */
+    function hojaAlFinal() { document.querySelectorAll('.hoja').forEach(function (h) { h.scrollLeft = h.scrollWidth; }); }
+    hojaAlFinal();
+    window.addEventListener('load', hojaAlFinal);  // de nuevo cuando ya cargaron las fuentes
+
     /* Bottom sheets: <dialog class="sheet" id="x"> + botón data-sheet-abrir="x".
        Se cierran tocando afuera, con Esc, con [data-sheet-cerrar] o arrastrando la manilla hacia abajo. */
     function abrir(sheet) { if (typeof sheet.showModal === 'function') sheet.showModal(); else sheet.setAttribute('open', ''); }

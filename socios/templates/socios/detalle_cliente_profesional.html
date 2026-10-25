@@ -139,6 +139,17 @@
         {% endif %}
     </header>
 
+    {% if anamnesis.alertas %}
+        <div class="d-flex flex-column gap-2" role="note" aria-label="Alertas de la anamnesis">
+            {% for tipo, texto in anamnesis.alertas %}
+                <div class="d-flex gap-2 align-items-start" style="padding: .6rem .85rem; border-radius: 12px; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.25);">
+                    <i class="bi bi-exclamation-triangle" style="color: var(--warning);" aria-hidden="true"></i>
+                    <span><strong>{{ tipo }}:</strong> {{ texto }} <span class="small text-muted">· según la anamnesis del coach</span></span>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
     <nav class="tabs" aria-label="Secciones de la ficha">
         {% for clave, nombre in pestanas %}
             <a href="?tab={{ clave }}" class="{% if tab == clave %}on{% endif %}" {% if tab == clave %}aria-current="page"{% endif %}>

@@ -27,6 +27,8 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, T
 
 from .forms import (
     CARGOS_CON_CUENTA,
+    AnamnesisForm,
+    EvaluacionFisicaForm,
     validar_comprobante,
     ComprobanteForm,
     ConfiguracionSitioForm,
@@ -60,6 +62,7 @@ from .forms import (
     UsuarioPasswordResetForm,
 )
 from .models import (
+    Anamnesis,
     Cita,
     CompraTienda,
     DocumentoPaciente,
@@ -116,7 +119,7 @@ def _sumar_meses(fecha, meses):
 
 def _destino_segun_rol(user):
     """URL a la que enviar a un usuario autenticado según su rol."""
-    if user.rol == Usuario.Rol.ADMIN or user.is_staff:
+    if user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.COACH) or user.is_staff:
         return reverse("dashboard")
     if user.rol == Usuario.Rol.KINESIOLOGO:
         return reverse("panel_kinesiologo")
@@ -507,15 +510,29 @@ class MercadoPagoWebhookView(View):
         return HttpResponse(status=200)
 
 
+def _es_admin(usuario):
+    return usuario.is_authenticated and (usuario.rol == Usuario.Rol.ADMIN or usuario.is_staff)
+
+
+def _es_coach(usuario):
+    return usuario.is_authenticated and usuario.rol == Usuario.Rol.COACH
+
+
 class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
+    """Solo administradores. Las vistas que no tocan finanzas ponen permite_coach = True
+    y también dejan entrar al coach."""
+
     login_url = reverse_lazy("login")
+    permite_coach = False
 
     def test_func(self):
-        return self.request.user.is_authenticated and (
-            self.request.user.rol == Usuario.Rol.ADMIN or self.request.user.is_staff
-        )
+        usuario = self.request.user
+        return _es_admin(usuario) or (self.permite_coach and _es_coach(usuario))
 
     def handle_no_permission(self):
+        if _es_coach(self.request.user):
+            messages.warning(self.request, "Esa sección es solo para administración.")
+            return redirect("dashboard")
         if self.request.user.is_authenticated:
             return redirect("mi_cuenta")
         return super().handle_no_permission()
@@ -582,13 +599,50 @@ def _consejo_del_dia(tipo):
 
 
 class DashboardView(AdminRequiredMixin, TemplateView):
+    permite_coach = True
     template_name = "socios/dashboard.html"
+
+    DIAS_CONTROL = 30
+
+    def _evaluaciones(self, hoy):
+        """Socios activos sin evaluación y con el control vencido (última medición hace más de 30 días)."""
+        ultima = {}
+        for socio_id, fecha in EvaluacionFisica.objects.values_list("usuario_id", "fecha").order_by("fecha"):
+            ultima[socio_id] = fecha
+        sin_eval, vencidos = [], []
+        for socio in Usuario.objects.filter(rol=Usuario.Rol.SOCIO, activo=True).order_by("nombre", "apellido"):
+            fecha = ultima.get(socio.pk)
+            if fecha is None:
+                sin_eval.append(socio)
+            elif (hoy - fecha).days > self.DIAS_CONTROL:
+                vencidos.append({"socio": socio, "dias": (hoy - fecha).days})
+        vencidos.sort(key=lambda v: -v["dias"])
+        return {
+            "sin_evaluacion": sin_eval, "controles_vencidos": vencidos, "dias_control": self.DIAS_CONTROL,
+            "evaluaciones_mes": EvaluacionFisica.objects.filter(fecha__year=hoy.year, fecha__month=hoy.month).count(),
+        }
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         hoy = timezone.localdate()
         periodo_actual = hoy.strftime("%Y-%m")
         en_7_dias = hoy + timedelta(days=7)
+        context.update(self._evaluaciones(hoy))
+        if not _es_admin(self.request.user):
+            # Coach: el mismo inicio, sin ingresos ni pagos.
+            context.update({
+                "ver_finanzas": False,
+                "socios_nuevos_mes": Usuario.objects.filter(
+                    rol=Usuario.Rol.SOCIO, fecha_registro__year=hoy.year, fecha_registro__month=hoy.month
+                ).count(),
+                "socios_activos": Usuario.objects.filter(rol=Usuario.Rol.SOCIO, activo=True).count(),
+                "total_socios": Usuario.objects.filter(rol=Usuario.Rol.SOCIO).count(),
+                "membresias_por_vencer": Membresia.objects.filter(
+                    estado=Membresia.Estado.ACTIVA, fecha_fin__gte=hoy, fecha_fin__lte=en_7_dias
+                ).select_related("usuario", "plan").order_by("fecha_fin"),
+            })
+            return context
+        context["ver_finanzas"] = True
 
         ingresos_mes = (
             Pago.objects.filter(estado=Pago.Estado.PAGADO, periodo=periodo_actual).aggregate(total=Sum("monto"))[
@@ -648,6 +702,7 @@ class DashboardView(AdminRequiredMixin, TemplateView):
 # ---------- Socios ----------
 
 class SocioListView(AdminRequiredMixin, ListView):
+    permite_coach = True
     model = Usuario
     template_name = "socios/socio_list.html"
     context_object_name = "socios"
@@ -669,7 +724,12 @@ class SocioListView(AdminRequiredMixin, ListView):
 
 
 class SocioDetailView(AdminRequiredMixin, DetailView):
+    permite_coach = True
     model = Usuario
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return qs if _es_admin(self.request.user) else qs.filter(rol=Usuario.Rol.SOCIO)
     template_name = "socios/socio_detail.html"
     context_object_name = "socio"
 
@@ -678,10 +738,13 @@ class SocioDetailView(AdminRequiredMixin, DetailView):
         context["membresias"] = self.object.membresias.select_related("plan").order_by("-fecha_inicio")
         context["pagos"] = Pago.objects.filter(membresia__usuario=self.object).select_related("membresia")
         context["rutinas"] = self.object.rutinas.prefetch_related("items__ejercicio")
+        context["ultima_evaluacion"] = EvaluacionFisica.objects.filter(usuario=self.object).first()
+        context["anamnesis"] = Anamnesis.objects.filter(socio=self.object).first()
         return context
 
 
 class SocioCreateView(AdminRequiredMixin, CreateView):
+    permite_coach = True
     model = Usuario
     form_class = SocioCreateForm
     template_name = "socios/socio_form.html"
@@ -696,7 +759,12 @@ class SocioCreateView(AdminRequiredMixin, CreateView):
 
 
 class SocioUpdateView(AdminRequiredMixin, UpdateView):
+    permite_coach = True
     model = Usuario
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return qs if _es_admin(self.request.user) else qs.filter(rol=Usuario.Rol.SOCIO)
     form_class = SocioForm
     template_name = "socios/socio_form.html"
 
@@ -989,12 +1057,14 @@ class MiCuentaView(LoginRequiredMixin, TemplateView):
 # ---------- Rutinas ----------
 
 class EjercicioListView(AdminRequiredMixin, ListView):
+    permite_coach = True
     model = Ejercicio
     template_name = "socios/ejercicio_list.html"
     context_object_name = "ejercicios"
 
 
 class EjercicioCreateView(AdminRequiredMixin, CreateView):
+    permite_coach = True
     model = Ejercicio
     form_class = EjercicioForm
     template_name = "socios/ejercicio_form.html"
@@ -1006,6 +1076,7 @@ class EjercicioCreateView(AdminRequiredMixin, CreateView):
 
 
 class EjercicioUpdateView(AdminRequiredMixin, UpdateView):
+    permite_coach = True
     model = Ejercicio
     form_class = EjercicioForm
     template_name = "socios/ejercicio_form.html"
@@ -1017,11 +1088,13 @@ class EjercicioUpdateView(AdminRequiredMixin, UpdateView):
 
 
 class EjercicioDeleteView(BaseDeleteView):
+    permite_coach = True
     model = Ejercicio
     list_url_name = "ejercicio_list"
 
 
 class RutinaCreateView(AdminRequiredMixin, View):
+    permite_coach = True
     template_name = "socios/rutina_form.html"
 
     def get(self, request):
@@ -1047,6 +1120,7 @@ class RutinaCreateView(AdminRequiredMixin, View):
 
 
 class RutinaUpdateView(AdminRequiredMixin, View):
+    permite_coach = True
     template_name = "socios/rutina_form.html"
 
     def get(self, request, pk):
@@ -1069,6 +1143,7 @@ class RutinaUpdateView(AdminRequiredMixin, View):
 
 
 class RutinaDeleteView(BaseDeleteView):
+    permite_coach = True
     model = Rutina
     list_url_name = "socio_list"
 
@@ -1347,18 +1422,9 @@ class HistorialEntrenamientosView(MembresiaActivaRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        evaluaciones = list(
-            EvaluacionFisica.objects.filter(usuario=self.request.user).order_by("fecha")
-        )
+        evaluaciones, filas = _tabla_progreso(EvaluacionFisica.objects.filter(usuario=self.request.user))
         context["records"] = _calcular_records(self.request.user)
-        context["evaluaciones"] = list(reversed(evaluaciones))
-        context["evaluaciones_chart"] = json.dumps(
-            {
-                "labels": [e.fecha.strftime("%d/%m/%y") for e in evaluaciones],
-                "peso": [float(e.peso_kg) for e in evaluaciones],
-                "grasa": [float(e.grasa_porcentaje) if e.grasa_porcentaje is not None else None for e in evaluaciones],
-            }
-        )
+        context.update({"evaluaciones": evaluaciones, "filas": filas, "resumen": _resumen_progreso(evaluaciones)})
         return context
 
 
@@ -2273,6 +2339,7 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
             if not plan_vigente and ultima_eval and ultima_eval.kcal_meta:
                 plan_form.initial.update({"kcal_meta": ultima_eval.kcal_meta, "proteinas_meta": ultima_eval.proteinas_g})
         series, resumen_seg = _seguimiento_nutricional(evaluaciones_nutri) if es_nutri else ([], [])
+        anamnesis = Anamnesis.objects.filter(socio=socio).first()
 
         # Horarios ya tomados (citas y bloqueos) en los próximos 60 días, para marcarlos al agendar.
         ocupados = _ocupados_agenda(request.user, hoy, hoy + timedelta(days=60))
@@ -2290,7 +2357,11 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
             "eval_form": eval_form or EvaluacionRapidaForm(prefix="eval"),
             "plan_form": plan_form,
             "es_nutri": es_nutri, "evaluaciones_nutri": evaluaciones_nutri, "ultima_eval": ultima_eval,
-            "eval_nutri_form": eval_nutri_form or (EvaluacionNutricionalForm(previa=ultima_eval) if es_nutri else None),
+            "eval_nutri_form": eval_nutri_form or (EvaluacionNutricionalForm(
+                previa=ultima_eval, anamnesis=anamnesis,
+                medicion=EvaluacionFisica.objects.filter(usuario=socio, fecha__gte=hoy - timedelta(days=14)).first(),
+            ) if es_nutri else None),
+            "anamnesis": anamnesis,
             "series_seguimiento": series, "resumen_seguimiento": resumen_seg,
             "plan_vigente": plan_vigente, "plan_tiempos": PlanNutricional.TIEMPOS,
             "panel_url_name": self.panel_url_name, "detalle_url_name": "detalle_cliente_" + self.rol_requerido,
@@ -2534,8 +2605,12 @@ class AdminRestablecerContrasenaView(AdminRequiredMixin, View):
     """El administrador genera una contraseña nueva para un socio o profesional que no
     puede recuperarla por correo. Se muestra una sola vez."""
 
+    permite_coach = True
+
     def post(self, request, pk):
         usuario = get_object_or_404(Usuario, pk=pk)
+        if _es_coach(request.user) and usuario.rol != Usuario.Rol.SOCIO:
+            raise Http404
         if usuario.rol == Usuario.Rol.ADMIN or usuario.is_staff:
             messages.warning(request, "Las cuentas de administrador cambian su contraseña desde su propia sesión.")
         else:
@@ -2560,7 +2635,7 @@ class PersonalListView(AdminRequiredMixin, ListView):
 
     def get_queryset(self):
         return Usuario.objects.filter(
-            rol__in=[Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA]
+            rol__in=[Usuario.Rol.COACH, Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA]
         ).order_by("rol", "nombre")
 
 
@@ -2578,12 +2653,14 @@ class PersonalCreateView(AdminRequiredMixin, CreateView):
 # ---------- Consejos ----------
 
 class ConsejoListView(AdminRequiredMixin, ListView):
+    permite_coach = True
     model = Consejo
     template_name = "socios/consejo_list.html"
     context_object_name = "consejos"
 
 
 class ConsejoCreateView(AdminRequiredMixin, CreateView):
+    permite_coach = True
     model = Consejo
     form_class = ConsejoForm
     template_name = "socios/consejo_form.html"
@@ -2595,6 +2672,7 @@ class ConsejoCreateView(AdminRequiredMixin, CreateView):
 
 
 class ConsejoUpdateView(AdminRequiredMixin, UpdateView):
+    permite_coach = True
     model = Consejo
     form_class = ConsejoForm
     template_name = "socios/consejo_form.html"
@@ -2606,6 +2684,7 @@ class ConsejoUpdateView(AdminRequiredMixin, UpdateView):
 
 
 class ConsejoDeleteView(BaseDeleteView):
+    permite_coach = True
     model = Consejo
     list_url_name = "consejo_list"
 
@@ -2613,12 +2692,14 @@ class ConsejoDeleteView(BaseDeleteView):
 # ---------- Contenido del sitio (admin) ----------
 
 class FotoGaleriaListView(AdminRequiredMixin, ListView):
+    permite_coach = True
     model = FotoGaleria
     template_name = "socios/galeria_list.html"
     context_object_name = "fotos"
 
 
 class FotoGaleriaCreateView(AdminRequiredMixin, CreateView):
+    permite_coach = True
     model = FotoGaleria
     form_class = FotoGaleriaForm
     template_name = "socios/galeria_form.html"
@@ -2630,6 +2711,7 @@ class FotoGaleriaCreateView(AdminRequiredMixin, CreateView):
 
 
 class FotoGaleriaUpdateView(AdminRequiredMixin, UpdateView):
+    permite_coach = True
     model = FotoGaleria
     form_class = FotoGaleriaForm
     template_name = "socios/galeria_form.html"
@@ -2641,6 +2723,7 @@ class FotoGaleriaUpdateView(AdminRequiredMixin, UpdateView):
 
 
 class FotoGaleriaDeleteView(BaseDeleteView):
+    permite_coach = True
     model = FotoGaleria
     list_url_name = "galeria_list"
 
@@ -2925,3 +3008,156 @@ class DocumentoEliminarView(LoginRequiredMixin, View):
         messages.success(request, "Documento eliminado.")
         destino = "detalle_cliente_nutricionista" if request.user.rol == Usuario.Rol.NUTRICIONISTA else "detalle_cliente_kinesiologo"
         return redirect(reverse(destino, args=[socio_id]) + "?tab=documentos")
+
+
+# ---------- Evaluación del coach: anamnesis y mediciones ----------
+
+def _tabla_progreso(evaluaciones):
+    """Arma la tabla de la hoja de evaluación: una columna por fecha (de la más antigua a la
+    más reciente) y, en cada celda, el cambio contra la medición anterior que tenga ese dato."""
+    evaluaciones = sorted(evaluaciones, key=lambda e: (e.fecha, e.pk))
+    filas = []
+    for campo, nombre, unidad, mejora in EvaluacionFisica.METRICAS:
+        celdas, anterior = [], None
+        for e in evaluaciones:
+            valor = getattr(e, campo)
+            celda = {"valor": valor, "delta": None, "tono": "neutro"}
+            if valor is not None and anterior is not None:
+                delta = round(Decimal(str(valor)) - Decimal(str(anterior)), 1)
+                celda["delta"] = delta
+                if delta and mejora:
+                    bien = delta < 0 if mejora == "baja" else delta > 0
+                    celda["tono"] = "bien" if bien else "mal"
+            if valor is not None:
+                anterior = valor
+            celdas.append(celda)
+        if any(c["valor"] is not None for c in celdas):
+            filas.append({"nombre": nombre, "unidad": unidad, "celdas": celdas})
+    return evaluaciones, filas
+
+
+def _resumen_progreso(evaluaciones):
+    """Frases cortas de la primera a la última medición: lo que se le cuenta al socio."""
+    if len(evaluaciones) < 2:
+        return []
+    primera, ultima = evaluaciones[0], evaluaciones[-1]
+    items = []
+
+    def cambio(nombre, a, b, unidad, mejora):
+        if a is None or b is None:
+            return
+        d = round(Decimal(str(b)) - Decimal(str(a)), 1)
+        if not d:
+            return
+        tono = "neutro" if not mejora else ("bien" if (d < 0) == (mejora == "baja") else "mal")
+        items.append({"nombre": nombre, "delta": d, "unidad": unidad, "tono": tono})
+
+    cambio("Peso", primera.peso_kg, ultima.peso_kg, "kg", None)
+    if primera.grasa_porcentaje is not None and ultima.grasa_porcentaje is not None:
+        cambio("Grasa", primera.peso_kg * primera.grasa_porcentaje / 100, ultima.peso_kg * ultima.grasa_porcentaje / 100, "kg", "baja")
+    cambio("% Graso", primera.grasa_porcentaje, ultima.grasa_porcentaje, "%", "baja")
+    cambio("% Muscular", primera.musculo_porcentaje, ultima.musculo_porcentaje, "%", "sube")
+    cambio("Visceral", primera.grasa_visceral, ultima.grasa_visceral, "", "baja")
+    return items
+
+
+def _graficos_progreso(evaluaciones):
+    """Barras simples (sin librerías) para peso, % graso y % muscular."""
+    graficos = []
+    for campo, nombre, unidad in (("peso_kg", "Peso", "kg"), ("grasa_porcentaje", "% Graso", "%"), ("musculo_porcentaje", "% Muscular", "%")):
+        puntos = [(e.fecha, float(getattr(e, campo))) for e in evaluaciones if getattr(e, campo) is not None]
+        if len(puntos) < 2:
+            continue
+        minimo, maximo = min(v for _, v in puntos), max(v for _, v in puntos)
+        rango = (maximo - minimo) or 1
+        graficos.append({
+            "nombre": nombre, "unidad": unidad,
+            "puntos": [{"fecha": f, "valor": v, "alto": round(25 + (v - minimo) / rango * 75)} for f, v in puntos],
+        })
+    return graficos
+
+
+class SocioEvaluacionView(AdminRequiredMixin, TemplateView):
+    """La hoja de evaluación del socio: anamnesis arriba y la tabla de mediciones con su progreso."""
+
+    permite_coach = True
+    template_name = "socios/socio_evaluacion.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        socio = get_object_or_404(Usuario, pk=self.kwargs["pk"], rol=Usuario.Rol.SOCIO)
+        evaluaciones, filas = _tabla_progreso(EvaluacionFisica.objects.filter(usuario=socio).select_related("profesional"))
+        context.update({
+            "socio": socio, "anamnesis": Anamnesis.objects.filter(socio=socio).first(),
+            "evaluaciones": evaluaciones, "filas": filas,
+            "resumen": _resumen_progreso(evaluaciones), "graficos": _graficos_progreso(evaluaciones),
+        })
+        return context
+
+
+class AnamnesisUpdateView(AdminRequiredMixin, View):
+    permite_coach = True
+    template_name = "socios/anamnesis_form.html"
+
+    def _socio(self, pk):
+        return get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+
+    def get(self, request, pk):
+        socio = self._socio(pk)
+        form = AnamnesisForm(instance=Anamnesis.objects.filter(socio=socio).first())
+        return render(request, self.template_name, {"socio": socio, "form": form})
+
+    def post(self, request, pk):
+        socio = self._socio(pk)
+        form = AnamnesisForm(request.POST, instance=Anamnesis.objects.filter(socio=socio).first())
+        if form.is_valid():
+            anamnesis = form.save(commit=False)
+            anamnesis.socio = socio
+            anamnesis.actualizada_por = request.user
+            anamnesis.save()
+            messages.success(request, "Anamnesis guardada.")
+            return redirect("socio_evaluacion", pk=socio.pk)
+        return render(request, self.template_name, {"socio": socio, "form": form})
+
+
+class EvaluacionFisicaFormView(AdminRequiredMixin, View):
+    """Registra o corrige una medición. Al crear, la altura viene de la última medición."""
+
+    permite_coach = True
+    template_name = "socios/evaluacion_fisica_form.html"
+
+    def _objetos(self, pk=None, evaluacion_pk=None):
+        if evaluacion_pk:
+            evaluacion = get_object_or_404(EvaluacionFisica, pk=evaluacion_pk, usuario__rol=Usuario.Rol.SOCIO)
+            return evaluacion.usuario, evaluacion
+        return get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO), None
+
+    def _contexto(self, socio, evaluacion, form):
+        anterior = EvaluacionFisica.objects.filter(usuario=socio).exclude(pk=getattr(evaluacion, "pk", None)).first()
+        return {"socio": socio, "evaluacion": evaluacion, "form": form, "anterior": anterior}
+
+    def get(self, request, pk=None, evaluacion_pk=None):
+        socio, evaluacion = self._objetos(pk, evaluacion_pk)
+        inicial = {}
+        if not evaluacion:
+            ultima = EvaluacionFisica.objects.filter(usuario=socio, altura_cm__isnull=False).first()
+            inicial = {"fecha": timezone.localdate(), "altura_cm": ultima.altura_cm if ultima else None}
+        form = EvaluacionFisicaForm(instance=evaluacion, initial=inicial)
+        return render(request, self.template_name, self._contexto(socio, evaluacion, form))
+
+    def post(self, request, pk=None, evaluacion_pk=None):
+        socio, evaluacion = self._objetos(pk, evaluacion_pk)
+        if request.POST.get("eliminar") and evaluacion:
+            evaluacion.delete()
+            messages.success(request, "Medición eliminada.")
+            return redirect("socio_evaluacion", pk=socio.pk)
+        form = EvaluacionFisicaForm(request.POST, instance=evaluacion)
+        if form.is_valid():
+            nueva = form.save(commit=False)
+            nueva.usuario = socio
+            if not evaluacion:
+                nueva.profesional = request.user
+            nueva.save()
+            messages.success(request, "Medición guardada." if evaluacion else f"Medición guardada. {socio.nombre} ya ve su progreso en su cuenta.")
+            return redirect("socio_evaluacion", pk=socio.pk)
+        return render(request, self.template_name, self._contexto(socio, evaluacion, form))

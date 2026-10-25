@@ -129,3 +129,18 @@ def get_item(diccionario, clave):
         return diccionario.get(clave)
     except AttributeError:
         return None
+
+
+@register.filter
+def con_signo(valor):
+    """Un cambio con su signo y coma decimal: 1.25 → "+1,3", -0.4 → "−0,4", 0 → "="."""
+    if valor is None or valor == "":
+        return ""
+    try:
+        numero = round(float(valor), 1)
+    except (TypeError, ValueError):
+        return valor
+    if numero == 0:
+        return "="
+    texto = f"{abs(numero):.1f}".rstrip("0").rstrip(".").replace(".", ",")
+    return ("+" if numero > 0 else "−") + texto

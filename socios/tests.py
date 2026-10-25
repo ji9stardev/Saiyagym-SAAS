@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from .forms import PagoServicioKineForm, PerfilKinesiologoForm, normalizar_whatsapp
 from .models import (
-    Cita, CompraTienda, DocumentoPaciente, Membresia, Producto, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
+    Anamnesis, Cita, CompraTienda, DocumentoPaciente, Membresia, Producto, NotaProfesional, Pago, PagoServicioKine, PerfilKinesiologo, Plan,
     ContratacionServicio, EvaluacionFisica, EvaluacionNutricional, Ejercicio, MiembroEquipo, PlanNutricional, Rutina, SaldoSesionesKinesiologia, SesionKinesiologia, ServicioAdicional, Usuario,
 )
 
@@ -214,9 +214,12 @@ class CuentaMiembroEquipoTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(MiembroEquipo.objects.exists())
 
-    def test_personal_trainer_no_crea_cuenta(self):
-        self.client.post(reverse("equipo_create"), self.datos(cargo="personal_trainer", rut=""))
-        self.assertIsNone(MiembroEquipo.objects.get().usuario)
+    def test_personal_trainer_crea_cuenta_de_coach_y_exige_rut(self):
+        resp = self.client.post(reverse("equipo_create"), self.datos(cargo="personal_trainer", rut=""))
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(MiembroEquipo.objects.exists())
+        self.client.post(reverse("equipo_create"), self.datos(cargo="personal_trainer"))
+        self.assertEqual(MiembroEquipo.objects.get().usuario.rol, Usuario.Rol.COACH)
 
     def test_editar_no_duplica_y_ajusta_rol(self):
         self.client.post(reverse("equipo_create"), self.datos())
@@ -730,3 +733,111 @@ class DocumentosPacienteTests(KinesiologiaTestBase):
         sesion = SesionKinesiologia.objects.get()
         self.assertIsNone(sesion.dolor_antes)
         self.assertEqual(sesion.dolor_despues, 3)
+
+
+class CoachTests(TestCase):
+    def setUp(self):
+        self.coach = Usuario.objects.create_user("12121212-1", "clave", nombre="Coti", apellido="Coach", rol=Usuario.Rol.COACH)
+        self.kine = Usuario.objects.create_user("11111111-1", "clave", nombre="Ana", apellido="Kine", rol=Usuario.Rol.KINESIOLOGO)
+        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio")
+        self.client.force_login(self.coach)
+
+    def test_ve_el_panel_sin_finanzas(self):
+        resp = self.client.get(reverse("dashboard"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "Ingresos del mes")
+        self.assertNotContains(resp, reverse("pago_list"))
+        self.assertContains(resp, "sin evaluación")
+        self.assertEqual(self.client.get(reverse("socio_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("socio_detail", args=[self.socio.pk])).status_code, 200)
+
+    def test_no_entra_a_finanzas_ni_configuracion(self):
+        for nombre in ("pago_list", "pagos_pendientes", "plan_list", "producto_list", "pedido_list",
+                       "configuracion_sitio", "personal_list", "equipo_list", "servicio_list"):
+            resp = self.client.get(reverse(nombre))
+            self.assertRedirects(resp, reverse("dashboard"), msg_prefix=nombre)
+
+    def test_no_ve_ni_toca_cuentas_del_personal(self):
+        self.assertEqual(self.client.get(reverse("socio_detail", args=[self.kine.pk])).status_code, 404)
+        clave = self.kine.password
+        self.assertEqual(self.client.post(reverse("restablecer_contrasena", args=[self.kine.pk])).status_code, 404)
+        self.kine.refresh_from_db()
+        self.assertEqual(self.kine.password, clave)
+
+    def test_login_lo_lleva_al_dashboard(self):
+        self.client.logout()
+        resp = self.client.post(reverse("login"), {"username": "12121212-1", "password": "clave"})
+        self.assertRedirects(resp, reverse("dashboard"))
+
+    def test_cargo_personal_trainer_crea_cuenta_de_coach(self):
+        admin = Usuario.objects.create_user("99999999-9", "clave", nombre="Ad", apellido="Min", rol=Usuario.Rol.ADMIN)
+        self.client.force_login(admin)
+        self.client.post(reverse("equipo_create"), {"nombre": "Pedro Trainer", "cargo": "personal_trainer", "rut": "13131313-1",
+                                                    "descripcion": "", "orden": 0, "activo": "on"})
+        self.assertEqual(Usuario.objects.get(rut="13131313-1").rol, Usuario.Rol.COACH)
+
+
+class EvaluacionCoachTests(TestCase):
+    def setUp(self):
+        self.coach = Usuario.objects.create_user("12121212-1", "clave", nombre="Coti", apellido="Coach", rol=Usuario.Rol.COACH)
+        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio")
+        self.client.force_login(self.coach)
+
+    def medir(self, fecha, **datos):
+        base = {"fecha": fecha, "altura_cm": "150", "peso_kg": "58.8"}
+        base.update(datos)
+        return self.client.post(reverse("evaluacion_fisica_nueva", args=[self.socio.pk]), base)
+
+    def test_anamnesis_se_guarda_y_avisa_lesion(self):
+        resp = self.client.post(reverse("anamnesis_editar", args=[self.socio.pk]), {
+            "sexo": "F", "profesion": "Administrativa", "tiene_alergias": "False", "patologias": "Ninguna",
+            "lesiones": "Artrosis en cadera derecha", "primera_vez_gimnasio": "False", "actividad_fisica": "bajo",
+            "horas_trabajo": "8", "comidas_dia": "4", "frutas_verduras": "moderado", "alcohol": "False",
+            "fuma": "True", "fuma_cantidad": "Cajetilla", "alimentacion_sana": "si",
+        })
+        self.assertRedirects(resp, reverse("socio_evaluacion", args=[self.socio.pk]))
+        anamnesis = Anamnesis.objects.get(socio=self.socio)
+        self.assertTrue(anamnesis.fuma)
+        self.assertFalse(anamnesis.tiene_alergias)
+        self.assertEqual(anamnesis.alertas, [("Lesión", "Artrosis en cadera derecha")])
+        self.assertEqual(anamnesis.actualizada_por, self.coach)
+
+    def test_tabla_muestra_la_mejora(self):
+        self.medir("2026-09-19", grasa_porcentaje="45.0", musculo_porcentaje="20.5", grasa_visceral="8")
+        self.medir("2026-10-19", peso_kg="57.0", grasa_porcentaje="43.2", musculo_porcentaje="21.9", grasa_visceral="8")
+        resp = self.client.get(reverse("socio_evaluacion", args=[self.socio.pk]))
+        filas = {f["nombre"]: f["celdas"] for f in resp.context["filas"]}
+        self.assertEqual(filas["% Graso"][1]["delta"], Decimal("-1.8"))
+        self.assertEqual(filas["% Graso"][1]["tono"], "bien")
+        self.assertEqual(filas["% Muscular"][1]["tono"], "bien")
+        self.assertEqual(filas["Peso"][1]["tono"], "neutro")
+        self.assertEqual(filas["IMC"][0]["valor"], Decimal("26.1"))
+        resumen = {r["nombre"]: r for r in resp.context["resumen"]}
+        self.assertEqual(resumen["Peso"]["delta"], Decimal("-1.8"))
+        self.assertNotIn("Visceral", resumen)  # sin cambio, no se lista
+
+    def test_socio_ve_su_progreso(self):
+        self.medir("2026-09-19", grasa_porcentaje="45.0")
+        self.medir("2026-10-19", grasa_porcentaje="43.2")
+        plan = Plan.objects.create(nombre="Mensual", precio=20000)
+        hoy = date.today()
+        m = Membresia.objects.create(usuario=self.socio, plan=plan, fecha_inicio=hoy, fecha_fin=hoy + timedelta(days=30))
+        Pago.objects.create(membresia=m, periodo=hoy.strftime("%Y-%m"), monto=1, fecha_vencimiento=hoy, estado=Pago.Estado.PAGADO)
+        self.client.force_login(self.socio)
+        resp = self.client.get(reverse("historial_entrenamientos"))
+        self.assertContains(resp, "Desde la primera medición")
+        self.assertContains(resp, "−1,8")
+        self.assertNotContains(resp, reverse("evaluacion_fisica_editar", args=[EvaluacionFisica.objects.first().pk]))
+
+    def test_nutri_parte_con_lo_medido_por_el_coach(self):
+        self.medir(date.today().isoformat(), grasa_porcentaje="43.2", edad_biologica="53")
+        Anamnesis.objects.create(socio=self.socio, sexo="F", alergias="Penicilina", tiene_alergias=True)
+        nutri = Usuario.objects.create_user("77777777-7", "clave", nombre="Nati", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
+        self.client.force_login(nutri)
+        resp = self.client.get(reverse("detalle_cliente_nutricionista", args=[self.socio.pk]) + "?tab=evaluacion")
+        inicial = resp.context["eval_nutri_form"].initial
+        self.assertEqual(inicial["peso_kg"], Decimal("58.8"))
+        self.assertEqual(inicial["talla_cm"], Decimal("150.0"))
+        self.assertEqual(inicial["edad_metabolica"], 53)
+        self.assertEqual(inicial["alergias"], "Penicilina")
+        self.assertContains(resp, "Penicilina")
