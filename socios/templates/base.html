@@ -249,8 +249,11 @@
         }
     </style>
     {% block extra_head %}{% endblock %}
+    <link href="{% static 'socios/theme.css' %}" rel="stylesheet">
+    <link href="{% static 'socios/premium.css' %}" rel="stylesheet">
 </head>
 <body>
+<a class="skip-link" href="#contenido-principal">Saltar al contenido</a>
 <div class="d-flex align-items-start">
     <nav class="sidebar d-none d-lg-flex flex-column p-3">
         {% include "socios/_nav.html" %}
@@ -275,7 +278,7 @@
                 <i class="bi bi-list fs-4"></i>
             </button>
         </div>
-        <main>
+        <main id="contenido-principal">
             {% if messages %}
                 {% for message in messages %}
                     <div class="alert-wrap">
@@ -324,6 +327,8 @@
     });
 </script>
 <script src="{% static 'socios/ui.js' %}"></script>
+{% include "socios/_mobile_dock.html" %}
+<script src="{% static 'socios/plataforma.js' %}"></script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

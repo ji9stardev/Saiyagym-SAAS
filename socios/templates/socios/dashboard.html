@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load socios_extras %}
-{% block title %}Dashboard - Gimnasio{% endblock %}
+{% block title %}Resumen - Gimnasio{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -52,8 +52,9 @@
             <h3>Hola, {{ user.nombre }}</h3>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <a href="{% url 'socio_create' %}" class="btn btn-outline-secondary"><i class="bi bi-person-plus me-1"></i>Nuevo socio</a>
-            {% if ver_finanzas %}<a href="{% url 'pago_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Registrar pago</a>{% endif %}
+            <a href="{% url 'socio_create' %}" class="btn btn-outline-secondary"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Nuevo socio</a>
+            {% if ver_finanzas %}<a href="{% url 'pago_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Registrar pago</a>{% endif %}
+            <a href="{% url 'control_acceso' %}" class="btn btn-outline-secondary"><i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Ingreso</a>
         </div>
     </div>
 

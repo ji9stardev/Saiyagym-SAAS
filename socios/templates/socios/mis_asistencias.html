@@ -1,0 +1,15 @@
+{% extends "member_base.html" %}
+{% block title %}Mis asistencias · SaiyaGym{% endblock %}
+{% block content %}
+<div class="page-header"><h1>Mi constancia</h1><p class="text-muted">{{ page_obj.paginator.count }} días de asistencia registrados en recepción.</p></div>
+<div class="card p-4"><ul class="list-group list-group-flush">
+{% for asistencia in asistencias %}
+    <li class="list-group-item d-flex justify-content-between gap-3"><span>{{ asistencia.fecha|date:"d M Y" }} · {{ asistencia.hora|date:"H:i" }}</span><span>{{ asistencia.membresia.plan.nombre }}</span></li>
+{% empty %}<li class="list-group-item">Tu próximo ingreso será el primero. Pide en recepción que registren tu asistencia.</li>{% endfor %}
+</ul></div>
+{% if is_paginated %}<nav class="d-flex justify-content-between mt-3" aria-label="Páginas de asistencias">
+{% if page_obj.has_previous %}<a class="btn btn-outline-secondary" href="?page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+<span>{{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+{% if page_obj.has_next %}<a class="btn btn-outline-secondary" href="?page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

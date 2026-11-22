@@ -331,6 +331,7 @@ class SesionKinesiologiaTests(KinesiologiaTestBase):
 class FichaPacienteTests(KinesiologiaTestBase):
     def setUp(self):
         super().setUp()
+        Cita.objects.create(profesional=self.kine, socio=self.socio, fecha=timezone.localdate())
         self.client.force_login(self.kine)
         self.url = reverse("detalle_cliente_kinesiologo", args=[self.socio.pk])
 
@@ -384,6 +385,7 @@ class PlanNutricionalTests(TestCase):
     def setUp(self):
         self.nutri = Usuario.objects.create_user("44444444-4", "clave", nombre="Sofía", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
         self.socio = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Socia")
+        Cita.objects.create(profesional=self.nutri, socio=self.socio, fecha=timezone.localdate())
         self.client.force_login(self.nutri)
         self.url = reverse("detalle_cliente_nutricionista", args=[self.socio.pk])
 
@@ -417,7 +419,7 @@ class EvaluacionNutricionalTests(TestCase):
         self.nutri = Usuario.objects.create_user("44444444-4", "clave", nombre="Sofía", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
         self.socio = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Socia", telefono="+56 9 1111 2222")
         servicio = ServicioAdicional.objects.create(nombre="Nutrición", precio=20000, rol_profesional=Usuario.Rol.NUTRICIONISTA)
-        ContratacionServicio.objects.create(usuario=self.socio, servicio=servicio, estado=ContratacionServicio.Estado.CONFIRMADO)
+        ContratacionServicio.objects.create(usuario=self.socio, servicio=servicio, profesional=self.nutri, estado=ContratacionServicio.Estado.CONFIRMADO)
         self.client.force_login(self.nutri)
         self.url = reverse("detalle_cliente_nutricionista", args=[self.socio.pk])
 
@@ -534,7 +536,7 @@ class PacientesNutricionistaTests(TestCase):
         nueva = Usuario.objects.create_user("20000000-5", "clave", nombre="Ana", apellido="Nueva")
         evaluada = Usuario.objects.create_user("30000000-1", "clave", nombre="Bea", apellido="Evaluada")
         for socio in (nueva, evaluada):
-            ContratacionServicio.objects.create(usuario=socio, servicio=servicio, estado=ContratacionServicio.Estado.CONFIRMADO)
+            ContratacionServicio.objects.create(usuario=socio, servicio=servicio, profesional=nutri, estado=ContratacionServicio.Estado.CONFIRMADO)
         EvaluacionNutricional.objects.create(socio=evaluada, profesional=nutri, peso_kg=Decimal("60"))
         self.client.force_login(nutri)
         resp = self.client.get(reverse("pacientes_nutricionista"))
@@ -675,6 +677,7 @@ class DocumentosPacienteTests(KinesiologiaTestBase):
 
     def setUp(self):
         super().setUp()
+        Cita.objects.create(profesional=self.kine, socio=self.socio, fecha=timezone.localdate())
         self.client.force_login(self.kine)
         self.url = reverse("detalle_cliente_kinesiologo", args=[self.socio.pk])
 
@@ -739,15 +742,15 @@ class CoachTests(TestCase):
     def setUp(self):
         self.coach = Usuario.objects.create_user("12121212-1", "clave", nombre="Coti", apellido="Coach", rol=Usuario.Rol.COACH)
         self.kine = Usuario.objects.create_user("11111111-1", "clave", nombre="Ana", apellido="Kine", rol=Usuario.Rol.KINESIOLOGO)
-        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio")
+        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio", entrenador=self.coach)
         self.client.force_login(self.coach)
 
     def test_ve_el_panel_sin_finanzas(self):
-        resp = self.client.get(reverse("dashboard"))
+        resp = self.client.get(reverse("panel_entrenador"))
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, "Ingresos del mes")
         self.assertNotContains(resp, reverse("pago_list"))
-        self.assertContains(resp, "sin evaluación")
+        self.assertContains(resp, "Tu equipo")
         self.assertEqual(self.client.get(reverse("socio_list")).status_code, 200)
         self.assertEqual(self.client.get(reverse("socio_detail", args=[self.socio.pk])).status_code, 200)
 
@@ -755,19 +758,19 @@ class CoachTests(TestCase):
         for nombre in ("pago_list", "pagos_pendientes", "plan_list", "producto_list", "pedido_list",
                        "configuracion_sitio", "personal_list", "equipo_list", "servicio_list"):
             resp = self.client.get(reverse(nombre))
-            self.assertRedirects(resp, reverse("dashboard"), msg_prefix=nombre)
+            self.assertRedirects(resp, reverse("panel_entrenador"), msg_prefix=nombre)
 
     def test_no_ve_ni_toca_cuentas_del_personal(self):
         self.assertEqual(self.client.get(reverse("socio_detail", args=[self.kine.pk])).status_code, 404)
         clave = self.kine.password
-        self.assertEqual(self.client.post(reverse("restablecer_contrasena", args=[self.kine.pk])).status_code, 404)
+        self.assertRedirects(self.client.post(reverse("restablecer_contrasena", args=[self.kine.pk])), reverse("panel_entrenador"))
         self.kine.refresh_from_db()
         self.assertEqual(self.kine.password, clave)
 
     def test_login_lo_lleva_al_dashboard(self):
         self.client.logout()
         resp = self.client.post(reverse("login"), {"username": "12121212-1", "password": "clave"})
-        self.assertRedirects(resp, reverse("dashboard"))
+        self.assertRedirects(resp, reverse("panel_entrenador"))
 
     def test_cargo_personal_trainer_crea_cuenta_de_coach(self):
         admin = Usuario.objects.create_user("99999999-9", "clave", nombre="Ad", apellido="Min", rol=Usuario.Rol.ADMIN)
@@ -780,7 +783,7 @@ class CoachTests(TestCase):
 class EvaluacionCoachTests(TestCase):
     def setUp(self):
         self.coach = Usuario.objects.create_user("12121212-1", "clave", nombre="Coti", apellido="Coach", rol=Usuario.Rol.COACH)
-        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio")
+        self.socio = Usuario.objects.create_user("22222222-2", "clave", nombre="Juan", apellido="Socio", entrenador=self.coach)
         self.client.force_login(self.coach)
 
     def medir(self, fecha, **datos):
@@ -833,6 +836,7 @@ class EvaluacionCoachTests(TestCase):
         self.medir(date.today().isoformat(), grasa_porcentaje="43.2", edad_biologica="53")
         Anamnesis.objects.create(socio=self.socio, sexo="F", alergias="Penicilina", tiene_alergias=True)
         nutri = Usuario.objects.create_user("77777777-7", "clave", nombre="Nati", apellido="Nutri", rol=Usuario.Rol.NUTRICIONISTA)
+        Cita.objects.create(profesional=nutri, socio=self.socio, fecha=timezone.localdate())
         self.client.force_login(nutri)
         resp = self.client.get(reverse("detalle_cliente_nutricionista", args=[self.socio.pk]) + "?tab=evaluacion")
         inicial = resp.context["eval_nutri_form"].initial

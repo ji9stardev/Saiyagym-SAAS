@@ -1,0 +1,24 @@
+SAIYAGYM — Imagen editorial de portada
+
+Archivo: socios/static/socios/img/hero-training.png
+Creado: 20 de noviembre de 2026 (America/Santiago).
+Procedencia: imagen original generada por IA mediante la herramienta integrada image_gen.
+Uso: fotografía editorial ilustrativa para la portada. No representa las instalaciones
+reales de SAIYAGYM ni personas asociadas al gimnasio. No utilizar como evidencia de
+instalaciones, equipamiento, personal o clientes reales.
+Formato: PNG, paisaje 1672 × 941 píxeles.
+Sin logotipos, texto ni marcas de agua. El texto y llamadas a la acción van en HTML.
+
+PROMPT FINAL
+Use case: photorealistic-natural.
+Asset type: premium sports gym website hero photograph for SAIYAGYM.
+Primary request: a high-end editorial sports photograph of an adult woman and adult man strength training in a realistic dark contemporary gym. The principal athlete is on the right side, focused, in an athletic bent-over dumbbell row pose with correct anatomy and believable equipment; the second adult athlete is subtly visible in the midground. Both wear tasteful black sportswear without logos.
+Composition: cinematic wide landscape 16:9, athletes occupy the right half, left half is atmospheric dark gym space with subtle equipment texture and enough negative space for later HTML headings. Full photographic composition, not a webpage mockup.
+Lighting: warm orange side light, soft cream highlights, rich charcoal shadows, natural skin texture and restrained sweat. Mood is strength, discipline and progress, confident and professional rather than aggressive.
+Color palette: deep near-black #0D0F0E, charcoal, warm cream highlights, energetic orange #F45B16 in the lighting.
+Constraints: no text, no lettering, no logos, no watermark, no interface, no exaggerated muscles, no anatomical distortions, no extra limbs, no plastic skin. It is an original AI editorial illustration and must not pretend to show a specific real gym.
+
+REVISIÓN
+Se comprobó visualmente la composición: atleta principal a la derecha, segundo
+atleta al fondo, área izquierda oscura legible para titular, anatomía y equipo
+coherentes, estilo deportivo profesional y ausencia de texto o logotipos.

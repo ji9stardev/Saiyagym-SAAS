@@ -5,7 +5,7 @@
 <div class="page-header d-flex justify-content-between align-items-center">
     <div>
         <h3>Personal</h3>
-        <div class="text-muted">Cuentas de kinesiólogo y nutricionista.</div>
+        <div class="text-muted">Cuentas de entrenadores, recepción y profesionales.</div>
     </div>
     <a href="{% url 'personal_create' %}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nueva cuenta</a>
 </div>
@@ -36,7 +36,7 @@
                         <td>
                             {% if persona.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
                         </td>
-                        <td class="text-end">
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary mb-2" href="{% url 'personal_update' persona.pk %}">Editar permisos</a>
                             <form method="post" action="{% url 'restablecer_contrasena' persona.pk %}" class="m-0" data-no-loading onsubmit="return confirm('¿Generar una contraseña nueva para {{ persona.nombre|escapejs }}? La actual dejará de funcionar.');">
                                 {% csrf_token %}
                                 <input type="hidden" name="next" value="{{ request.get_full_path }}">

@@ -40,7 +40,7 @@
         <div class="table-responsive">
             <table class="table align-middle mb-0">
                 <thead>
-                    <tr><th style="width: 60px;">Serie</th><th>Peso</th><th>Reps</th><th class="text-center">Hecha</th></tr>
+                    <tr><th style="width: 60px;">Serie</th><th>Peso</th><th>Reps</th><th>RPE</th><th class="text-center">Hecha</th></tr>
                 </thead>
                 <tbody>
                     {% for serie in grupo.series %}
@@ -48,6 +48,7 @@
                             <td class="fw-semibold">{{ serie.numero_serie }}</td>
                             <td>{{ serie.peso }} kg</td>
                             <td>{{ serie.repeticiones }}</td>
+                            <td>{{ serie.rpe|default_if_none:"—" }}</td>
                             <td class="text-center">
                                 {% if serie.completada %}
                                     <i class="bi bi-check-circle-fill text-success"></i>

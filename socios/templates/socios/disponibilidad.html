@@ -1,0 +1,129 @@
+{% extends 'profesional_base.html' %}
+{% load socios_extras %}
+{% block title %}Mis horarios · SaiyaGym{% endblock %}
+
+{% block content %}
+<header class="page-header d-flex justify-content-between align-items-end flex-wrap gap-3">
+    <div>
+        <p class="eyebrow">Mi consulta / Disponibilidad</p>
+        <h1>Tu tiempo, organizado.</h1>
+        <p class="text-muted mb-0">Publica los horarios semanales en los que aceptarás solicitudes de socios.</p>
+    </div>
+    {% if es_admin %}
+        <span class="badge bg-primary px-3 py-2">Vista Administrador</span>
+    {% endif %}
+</header>
+
+{% if profesionales_lista %}
+    <div class="surface p-3 mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3" style="border-radius: 14px;">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-person-badge text-primary fs-5" aria-hidden="true"></i>
+            <span class="fw-semibold">Configurando agenda de:</span>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% for p in profesionales_lista %}
+                <a href="?profesional={{ p.pk }}" class="btn {% if profesional_actual.pk == p.pk %}btn-primary{% else %}btn-outline-secondary{% endif %} btn-sm">
+                    <i class="bi {% if p.rol == 'kinesiologo' %}bi-heart-pulse{% else %}bi-egg-fried{% endif %} me-1" aria-hidden="true"></i>
+                    {{ p.nombre }} {{ p.apellido }} ({{ p.get_rol_display }})
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
+<div class="split-layout">
+    <section class="surface">
+        <div class="d-flex justify-content-between align-items-baseline gap-2 mb-3">
+            <h2 class="h4 mb-0">Horarios publicados</h2>
+            <span class="badge bg-secondary">{{ bloques|length }} bloque{{ bloques|length|pluralize }}</span>
+        </div>
+
+        {% for bloque in bloques %}
+            <div class="list-row d-flex justify-content-between align-items-center gap-3 py-3 border-bottom">
+                <div>
+                    <strong class="d-block text-white fs-6">{{ bloque.get_dia_semana_display }}</strong>
+                    <small class="text-muted">
+                        <i class="bi bi-clock me-1" aria-hidden="true"></i>{{ bloque.inicio|time:'H:i' }} — {{ bloque.fin|time:'H:i' }} · {{ bloque.duracion_minutos }} min por sesión
+                    </small>
+                </div>
+                <form method="post" onsubmit="return confirm('¿Retirar este horario? Las citas ya agendadas se conservarán.');">
+                    {% csrf_token %}
+                    {% if es_admin %}
+                        <input type="hidden" name="profesional" value="{{ profesional_actual.pk }}">
+                    {% endif %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm" name="eliminar" value="{{ bloque.pk }}">
+                        <i class="bi bi-trash me-1" aria-hidden="true"></i>Retirar
+                    </button>
+                </form>
+            </div>
+        {% empty %}
+            <div class="p-4 text-center border rounded-3 my-3">
+                <i class="bi bi-calendar-x fs-1 text-muted d-block mb-2" aria-hidden="true"></i>
+                <p class="empty-note mb-0">No hay horarios publicados para {{ profesional_actual.nombre }}. Publica un bloque en el formulario para habilitar reservas.</p>
+            </div>
+        {% endfor %}
+    </section>
+
+    <section class="surface">
+        <p class="eyebrow">Abrir disponibilidad</p>
+        <h2 class="h4 mb-3">Nuevo bloque semanal</h2>
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-warning mb-3" role="alert">
+                {% for err in form.non_field_errors %}
+                    <div><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>{{ err }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+            {% if es_admin %}
+                <input type="hidden" name="profesional" value="{{ profesional_actual.pk }}">
+            {% endif %}
+
+            <div class="mb-3">
+                <label for="id_dia_semana" class="form-label">Día de la semana</label>
+                {{ form.dia_semana }}
+                {% if form.dia_semana.errors %}
+                    <div class="text-danger small mt-1">{{ form.dia_semana.errors.0 }}</div>
+                {% endif %}
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label for="id_inicio" class="form-label">Hora inicio</label>
+                    {{ form.inicio }}
+                    {% if form.inicio.errors %}
+                        <div class="text-danger small mt-1">{{ form.inicio.errors.0 }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-6">
+                    <label for="id_fin" class="form-label">Hora término</label>
+                    {{ form.fin }}
+                    {% if form.fin.errors %}
+                        <div class="text-danger small mt-1">{{ form.fin.errors.0 }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label for="id_duracion_minutos" class="form-label">Duración de cada turno</label>
+                {{ form.duracion_minutos }}
+                {% if form.duracion_minutos.errors %}
+                    <div class="text-danger small mt-1">{{ form.duracion_minutos.errors.0 }}</div>
+                {% endif %}
+                <div class="form-text text-muted small mt-1">Los intervalos de cita se generarán automáticamente según esta duración.</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">
+                <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Publicar horario
+            </button>
+        </form>
+
+        <p class="small text-muted mt-3 mb-0">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Las reservas confirmadas y los bloqueos de agenda se excluyen automáticamente de los turnos ofrecidos a los socios.
+        </p>
+    </section>
+</div>
+{% endblock %}

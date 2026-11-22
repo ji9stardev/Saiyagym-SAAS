@@ -1,0 +1,88 @@
+{% extends 'registration/auth_shell.html' %}
+{% load socios_extras %}
+{% block title %}Seguridad de tu cuenta{% endblock %}
+{% block content %}
+
+<nav aria-label="Pasos del registro">
+  <ol class="auth-steps">
+    <li>01 / Tus datos</li>
+    <li aria-current="step">02 / Seguridad</li>
+    <li>03 / Membresía y pago</li>
+  </ol>
+</nav>
+
+<p class="eyebrow">Protege tu cuenta</p>
+<h1>Ya casi eres parte.</h1>
+<p>{{ datos.nombre }}, crea una contraseña para acceder a tu entrenamiento.</p>
+
+<div class="plan-mini">
+  <div>
+    <strong>{{ plan.nombre }}</strong><br>
+    <small>{{ datos.rut|rut_formato }}</small>
+  </div>
+  <strong>${{ plan.precio|clp }}</strong>
+</div>
+
+<form method="post" novalidate aria-labelledby="seguridad-heading">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="auth-error" role="alert">{{ form.non_field_errors|join:" " }}</div>
+  {% endif %}
+
+  {% for field in form %}
+    <div class="auth-field">
+      {% if field.name == 'acepta_terminos' %}
+        <label>
+          {{ field }}
+          Acepto los <a href="{% url 'condiciones' %}" target="_blank" rel="noopener">términos y la política de privacidad</a>.
+        </label>
+      {% elif 'password' in field.html_name or 'contrasena' in field.html_name %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {% if 'new' in field.html_name or field.html_name == 'password1' or field.html_name == 'password' %}
+          <!-- Reglas visibles ANTES del input para que no queden tapadas por el teclado móvil -->
+          <ul class="pw-rules" id="{{ field.id_for_label }}-rules">
+            <li>Mínimo 8 caracteres</li>
+            <li>No uses solo números</li>
+            <li>Evita datos personales</li>
+          </ul>
+        {% endif %}
+        <div class="pw-wrapper">
+          {{ field }}
+          <button
+            type="button"
+            class="pw-toggle"
+            aria-pressed="false"
+            aria-label="Mostrar contraseña"
+            aria-describedby="{{ field.id_for_label }}-toggle-warn"
+          >
+            <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+              <line x1="1" y1="1" x2="23" y2="23"/>
+            </svg>
+          </button>
+        </div>
+        <span id="{{ field.id_for_label }}-toggle-warn" class="visually-hidden">
+          Advertencia: esto mostrará tu contraseña en pantalla.
+        </span>
+      {% else %}
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+      {% endif %}
+      {% for error in field.errors %}
+        <div class="field-error" role="alert" style="display:block">
+          <span role="img" aria-label="Error">⚠</span> {{ error }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <button class="button" type="submit">Crear cuenta y continuar al pago</button>
+</form>
+<a href="{% url 'registro' %}?plan={{ plan.pk }}" class="button secondary">Volver a mis datos</a>
+
+{% endblock %}

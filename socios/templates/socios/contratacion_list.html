@@ -29,9 +29,18 @@
                         <td>{{ c.fecha_solicitud|date:"d/m/Y H:i" }}</td>
                         <td><span class="badge bg-{{ c.estado|estado_color }}">{{ c.get_estado_display }}</span></td>
                         <td class="text-end">
-                            {% if c.estado == 'solicitado' %}
+                            {% if c.estado != 'cancelado' %}
                                 <form method="post" action="{% url 'contratacion_marcar_confirmado' c.pk %}" class="d-inline">
                                     {% csrf_token %}
+                                    {% if c.servicio.rol_profesional %}
+                                    <label for="profesional-{{ c.pk }}" class="visually-hidden">Profesional asignado a {{ c.usuario.nombre }}</label>
+                                    <select id="profesional-{{ c.pk }}" name="profesional" class="form-select form-select-sm mb-2" required>
+                                        <option value="">Asignar profesional</option>
+                                        {% for profesional in profesionales %}{% if profesional.rol == c.servicio.rol_profesional %}
+                                        <option value="{{ profesional.pk }}" {% if c.profesional_id == profesional.pk %}selected{% endif %}>{{ profesional.nombre }} {{ profesional.apellido }}</option>
+                                        {% endif %}{% endfor %}
+                                    </select>
+                                    {% endif %}
                                     <button type="submit" class="btn btn-sm btn-success">Confirmar</button>
                                 </form>
                             {% endif %}

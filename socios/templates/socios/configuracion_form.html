@@ -13,7 +13,7 @@
         <div class="card-body p-4">
             <div class="row g-3">
                 {% for field in form %}
-                    {% if field.name in "nombre_gimnasio,logo,hero_titulo,hero_subtitulo,quienes_somos" %}
+                    {% if field.name in "nombre_gimnasio,logo,hero_imagen,hero_titulo,hero_subtitulo,quienes_somos,horas_cancelacion,terminos,privacidad" %}
                         <div class="{% if field.name == 'nombre_gimnasio' or field.name == 'logo' %}col-md-6{% else %}col-12{% endif %}">
                             {% include "socios/_field.html" %}
                             {% if field.name == 'logo' and form.instance.logo %}
@@ -66,19 +66,9 @@
         </div>
         <div class="card-body p-4">
             <p class="text-muted small">
-                Para que tus socios puedan pagar con débito o crédito, pega aquí el <strong>Public Key</strong> y el
-                <strong>Access Token</strong> de tu cuenta de Mercado Pago. Los encuentras en tu panel de Mercado Pago →
-                Tus integraciones → Credenciales. Mientras falte alguno, los socios solo verán efectivo y transferencia.
+                La conexión de pagos se administra desde la configuración segura del servidor.
+                Contacta al responsable del sistema para activarla o actualizarla.
             </p>
-            <div class="row g-3">
-                {% for field in form %}
-                    {% if field.name == "mercadopago_public_key" or field.name == "mercadopago_access_token" %}
-                        <div class="col-md-8">
-                            {% include "socios/_field.html" %}
-                        </div>
-                    {% endif %}
-                {% endfor %}
-            </div>
         </div>
     </div>
 

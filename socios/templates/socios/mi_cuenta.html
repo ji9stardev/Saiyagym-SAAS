@@ -43,11 +43,17 @@
             <h1 class="home-title">Hola, {{ user.nombre }}</h1>
         </div>
         {% if user.rol == 'socio' %}
-            <button type="button" class="qr-btn" data-bs-toggle="modal" data-bs-target="#qrModal">
-                <i class="bi bi-qr-code"></i>Mostrar mi pase QR
+            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#qrModal">
+                <i class="bi bi-qr-code" aria-hidden="true"></i>Mostrar mi pase QR
             </button>
         {% endif %}
     </header>
+
+    {% if estado_acceso_socio and not estado_acceso_socio.permitido %}
+    <p class="alert alert-warning mt-3" role="status">{{ estado_acceso_socio.mensaje }} Consulta en recepción para habilitar tu acceso.</p>
+    {% elif dias_restantes != None and dias_restantes <= 7 %}
+    <p class="alert alert-warning mt-3" role="status">Tu membresía vence el {{ membresia.fecha_fin|date:"d/m" }}. Coordina tu renovación en recepción.</p>
+    {% endif %}
 
     {% if proximo_pago %}
         <div class="alert-action d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -73,7 +79,7 @@
                     {% if dias_restantes is not None and dias_restantes < 0 %}
                         <span class="status-pill status-danger">Vencida</span>
                     {% else %}
-                        <span class="status-pill status-{{ membresia.estado|estado_color }}">{{ membresia.get_estado_display }}</span>
+                        <span class="status-pill status-{{ membresia.estado|estado_color }}">{{ membresia.estado_efectivo }}</span>
                     {% endif %}
                 {% endif %}
             </div>
@@ -99,9 +105,7 @@
                 {% endif %}
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-auto">
                     <span class="small text-muted">ID de socio: <strong class="text-white">{{ user.codigo_socio|default:user.rut }}</strong></span>
-                    {% if proximo_pago %}
-                        <a href="{% url 'seleccionar_pago' proximo_pago.pk %}" class="btn btn-outline-secondary btn-sm">Pagar ${{ proximo_pago.monto|clp }}</a>
-                    {% elif config_sitio.whatsapp %}
+                    {% if not proximo_pago and config_sitio.whatsapp %}
                         <a href="https://wa.me/{{ config_sitio.whatsapp }}?text=Hola%2C%20quiero%20cambiar%20mi%20plan" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">Cambiar de plan</a>
                     {% endif %}
                 </div>
@@ -224,8 +228,7 @@
         </div>
     </section>
 
-    {% if pagos %}
-        <section class="panel">
+        <section class="panel" id="mis-pagos" tabindex="-1">
             <div class="panel-head">
                 <h2 class="panel-title">Mis pagos</h2>
             </div>
@@ -243,10 +246,10 @@
                                 <td><span class="badge bg-{{ p.estado|estado_color }}">{{ p.get_estado_display }}</span></td>
                             </tr>
                         {% endfor %}
+                        {% if not pagos %}<tr><td colspan="4" class="text-muted text-center py-4">Aún no tienes pagos registrados.</td></tr>{% endif %}
                     </tbody>
                 </table>
             </div>
         </section>
-    {% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}{% load socios_extras %}
+{% block title %}Reportes · SaiyaGym{% endblock %}
+{% block content %}
+<header class="page-header d-flex justify-content-between gap-3 flex-wrap">
+    <div><p class="eyebrow">Administración / Finanzas</p><h1>Ingresos con perspectiva.</h1><p>Membresías del gimnasio · Últimos 24 períodos registrados.</p></div>
+    <a href="?formato=csv" class="btn btn-primary align-self-center">Descargar CSV</a>
+</header>
+<div class="surface table-responsive"><table class="table table-cards">
+    <thead><tr><th>Período</th><th>Cobrado confirmado</th><th>Por cobrar</th><th>Reembolsado</th><th>En revisión</th><th>Pagos</th></tr></thead>
+    <tbody>{% for fila in periodos %}<tr>
+        <td>{{ fila.periodo }}</td><td class="text-success">${{ fila.cobrado|default:0|clp }}</td><td>${{ fila.pendiente|default:0|clp }}</td>
+        <td>${{ fila.reembolsado|default:0|clp }}</td><td>${{ fila.revision|default:0|clp }}</td><td>{{ fila.total }}</td>
+    </tr>{% empty %}<tr><td colspan="6">Registra tu primer pago para ver el reporte.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="text-muted mt-3">Los cobros con disputas o reembolsos parciales se muestran en revisión por su importe original. No forman parte del cobrado confirmado ni de la deuda pendiente. Los cobros independientes de kinesiología se consultan en la cuenta del profesional.</p>
+<a class="btn btn-outline-primary" href="{% url 'conciliacion' %}">Revisar estados del proveedor</a>
+{% endblock %}

@@ -46,6 +46,11 @@
             </a>
         </li>
     {% endif %}
+    <li class="nav-item">
+        <a class="nav-link {% if url_name == 'disponibilidad' %}active{% endif %}" href="{% url 'disponibilidad' %}{% if es_kine %}?rol=kinesiologo{% else %}?rol=nutricionista{% endif %}">
+            <i class="bi bi-clock"></i>Mi disponibilidad
+        </a>
+    </li>
 </ul>
 <div class="mt-4 d-flex flex-column gap-2">
     {% if user.rol == 'admin' or user.is_staff %}

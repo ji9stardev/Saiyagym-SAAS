@@ -188,3 +188,35 @@ class SesionKinesiologiaAdmin(admin.ModelAdmin):
     list_display = ["fecha", "cliente", "kinesiologo", "asistio", "dolor_antes", "dolor_despues", "descontada"]
     list_filter = ["asistio", "kinesiologo"]
     search_fields = ["cliente__nombre", "cliente__apellido", "cliente__rut"]
+
+
+# Las fichas y los cobros independientes se gestionan desde el rol clínico.
+for modelo_privado in (SesionKinesiologia, EvaluacionFisica, PerfilKinesiologo, PagoServicioKine, SaldoSesionesKinesiologia):
+    admin.site.unregister(modelo_privado)
+
+from .models import Testimonio, PreguntaFrecuente, EventoAuditoria
+admin.site.register(Testimonio)
+admin.site.register(PreguntaFrecuente)
+
+@admin.register(EventoAuditoria)
+class EventoAuditoriaAdmin(admin.ModelAdmin):
+    list_display = ['fecha', 'actor', 'rol', 'accion', 'estado_http']
+    readonly_fields = ['fecha', 'actor', 'rol', 'accion', 'ruta', 'estado_http']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+UsuarioAdmin.fieldsets += (("Operación", {"fields": ("entrenador", "puede_registrar_cobros", "objetivo_mensual")}),)
+
+
+def acceso_administrativo(request):
+    return request.user.is_active and request.user.is_staff and request.user.rol == Usuario.Rol.ADMIN
+
+
+admin.site.has_permission = acceso_administrativo

@@ -4,16 +4,17 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import mercadopago
+from mercadopago.config import RequestOptions
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login as auth_login
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import (
     LoginView, PasswordChangeView, PasswordResetCompleteView, PasswordResetConfirmView,
     PasswordResetDoneView, PasswordResetView,
 )
-from django.db import transaction
-from django.db.models import F, ProtectedError, Q, Sum
+from django.db import transaction, IntegrityError
+from django.db.models import Count, DecimalField, F, ProtectedError, Q, Sum
 from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -24,6 +25,17 @@ from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView, View
+
+from .seguridad import (ConflictoCobro, cobrar, firma_webhook_valida,
+                        profesional_vinculado, registrar_resultado, socio_puede_acceder)
+from .acceso import pacientes_del_profesional
+from .auditoria import evento
+from .identidad import LoginRutForm
+from .permisos import socios_del_operador, EntrenadorRequiredMixin
+from .models import Asistencia, EventoAuditoria, Testimonio, PreguntaFrecuente
+from .membresias import estado_acceso
+from .conciliacion import ErrorConciliacion, confirmar_info
+from .permisos import AdminRequiredMixin, es_admin as _es_admin, es_coach as _es_coach
 
 from .forms import (
     CARGOS_CON_CUENTA,
@@ -36,7 +48,6 @@ from .forms import (
     ContactoProfesionalForm,
     CrearContrasenaForm,
     EjercicioForm,
-    EvaluacionFisicaForm,
     EvaluacionNutricionalForm,
     EvaluacionRapidaForm,
     FotoGaleriaForm,
@@ -63,6 +74,7 @@ from .forms import (
 )
 from .models import (
     Anamnesis,
+    HorarioOcupado,
     Cita,
     CompraTienda,
     DocumentoPaciente,
@@ -119,7 +131,11 @@ def _sumar_meses(fecha, meses):
 
 def _destino_segun_rol(user):
     """URL a la que enviar a un usuario autenticado según su rol."""
-    if user.rol in (Usuario.Rol.ADMIN, Usuario.Rol.COACH) or user.is_staff:
+    if user.rol == Usuario.Rol.RECEPCIONISTA:
+        return reverse("recepcion")
+    if user.rol == Usuario.Rol.COACH:
+        return reverse("panel_entrenador")
+    if user.rol == Usuario.Rol.ADMIN:
         return reverse("dashboard")
     if user.rol == Usuario.Rol.KINESIOLOGO:
         return reverse("panel_kinesiologo")
@@ -131,7 +147,7 @@ def _destino_segun_rol(user):
 class InicioView(TemplateView):
     """Landing pública informativa del gimnasio."""
 
-    template_name = "socios/inicio.html"
+    template_name = "socios/inicio_premium.html"
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
@@ -162,6 +178,8 @@ class InicioView(TemplateView):
             servicio.whatsapp_contacto = whatsapp_por_rol.get(servicio.rol_profesional, "")
         context["servicios"] = servicios
         context["equipo"] = MiembroEquipo.objects.filter(activo=True)
+        context["testimonios"] = Testimonio.objects.filter(activo=True, consentimiento_publicacion=True)
+        context["preguntas"] = PreguntaFrecuente.objects.filter(activa=True)
         return context
 
 
@@ -201,7 +219,8 @@ class RecuperarListoView(PasswordResetCompleteView):
 
 
 class GimnasioLoginView(LoginView):
-    template_name = "registration/login.html"
+    authentication_form = LoginRutForm
+    template_name = "registration/login_premium.html"
     redirect_authenticated_user = True
 
     def form_valid(self, form):
@@ -218,19 +237,19 @@ class GimnasioLoginView(LoginView):
 
 def _get_plan_from_request(request):
     plan_id = request.GET.get("plan") or request.POST.get("plan")
-    return Plan.objects.filter(pk=plan_id, activo=True).first() if plan_id else None
+    return Plan.objects.filter(pk=plan_id, activo=True).first() if plan_id and plan_id.isdecimal() and len(plan_id) < 19 else None
 
 
 class RegistroPaso1View(View):
     """Paso 1 de 3: datos personales."""
 
-    template_name = "registration/registro.html"
+    template_name = "registration/registro_premium.html"
 
     def get(self, request):
         if request.user.is_authenticated:
             return redirect("mi_cuenta")
-        plan = _get_plan_from_request(request)
-        form = RegistroDatosForm()
+        plan = _get_plan_from_request(request) or Plan.objects.filter(pk=request.session.get("registro_plan_id"), activo=True).first()
+        form = RegistroDatosForm(initial=request.session.get("registro_datos", {}))
         return render(request, self.template_name, {"form": form, "plan": plan})
 
     def post(self, request):
@@ -250,7 +269,7 @@ class RegistroPaso1View(View):
 class RegistroPaso2View(View):
     """Paso 2 de 3: crear la contraseña de acceso y completar el registro."""
 
-    template_name = "registration/registro_paso2.html"
+    template_name = "registration/seguridad_premium.html"
 
     def get(self, request):
         if request.user.is_authenticated:
@@ -276,29 +295,34 @@ class RegistroPaso2View(View):
 
         form = CrearContrasenaForm(request.POST)
         if form.is_valid():
-            with transaction.atomic():
-                usuario = Usuario.objects.create_user(
-                    rut=datos["rut"],
-                    password=form.cleaned_data["password1"],
-                    nombre=datos["nombre"],
-                    apellido=datos["apellido"],
-                    email=datos.get("email", ""),
-                    telefono=datos.get("telefono", ""),
-                    rol=Usuario.Rol.SOCIO,
-                )
-                hoy = date.today()
-                membresia = Membresia.objects.create(
-                    usuario=usuario, plan=plan,
-                    fecha_inicio=hoy, fecha_fin=_sumar_meses(hoy, plan.duracion_meses),
-                    estado=Membresia.Estado.ACTIVA,
-                )
-                pago = Pago.objects.create(
-                    membresia=membresia, periodo=hoy.strftime("%Y-%m"),
-                    monto=plan.precio, fecha_vencimiento=hoy,
-                )
+            try:
+                with transaction.atomic():
+                    usuario = Usuario.objects.create_user(
+                        rut=datos["rut"],
+                        password=form.cleaned_data["password1"],
+                        nombre=datos["nombre"],
+                        apellido=datos["apellido"],
+                        email=datos.get("email", ""),
+                        telefono=datos.get("telefono", ""),
+                        rol=Usuario.Rol.SOCIO, terminos_aceptados=timezone.now(),
+                    )
+                    hoy = timezone.localdate()
+                    membresia = Membresia.objects.create(
+                        usuario=usuario, plan=plan,
+                        fecha_inicio=hoy, fecha_fin=_sumar_meses(hoy, plan.duracion_meses),
+                        estado=Membresia.Estado.ACTIVA,
+                    )
+                    pago = Pago.objects.create(
+                        membresia=membresia, periodo=hoy.strftime("%Y-%m"),
+                        monto=plan.precio, fecha_vencimiento=hoy,
+                    )
+            except IntegrityError:
+                form.add_error(None, "Este RUT acaba de ser registrado. Inicia sesión o recupera tu contraseña.")
+                return render(request, self.template_name, {"form": form, "plan": plan, "datos": datos})
             request.session.pop("registro_datos", None)
             request.session.pop("registro_plan_id", None)
             auth_login(request, usuario)
+            request.session['inscripcion_pago_id'] = pago.pk
             messages.success(request, f"¡Bienvenido/a, {usuario.nombre}! Ahora elige cómo quieres pagar tu plan.")
             return redirect("seleccionar_pago", pk=pago.pk)
         return render(request, self.template_name, {"form": form, "plan": plan, "datos": datos})
@@ -314,11 +338,14 @@ class PagoAccessMixin:
     """Only the socio who owns the payment (or an admin) may view/act on it."""
 
     def get_pago(self, request, pk):
+        pagos = Pago.objects.all()
+        if request.method == "POST" and transaction.get_connection().in_atomic_block:
+            pagos = pagos.select_for_update(of=("self",))
         pago = get_object_or_404(
-            Pago.objects.select_related("membresia__usuario", "membresia__plan"), pk=pk
+            pagos.select_related("membresia__usuario", "membresia__plan"), pk=pk
         )
         es_dueno = pago.membresia.usuario_id == request.user.id
-        es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
+        es_admin = _es_admin(request.user)
         if not (es_dueno or es_admin):
             raise Http404
         return pago
@@ -330,20 +357,26 @@ class SeleccionarMetodoPagoView(LoginRequiredMixin, PagoAccessMixin, View):
 
     def get(self, request, pk):
         pago = self.get_pago(request, pk)
-        context = {"pago": pago, "mercadopago_disponible": bool(_mercadopago_token())}
+        if pago.estado in (Pago.Estado.REEMBOLSADO, Pago.Estado.REVISION):
+            return render(request, "socios/pago_revision.html", {"pago": pago})
+        context = {"pago": pago, "mercadopago_disponible": bool(_mercadopago_token()),
+                   "es_inscripcion": request.session.get('inscripcion_pago_id') == pago.pk and pago.estado != Pago.Estado.PAGADO}
         return render(request, self.template_name, context)
 
 
 class PagoEfectivoView(LoginRequiredMixin, PagoAccessMixin, View):
     login_url = reverse_lazy("login")
 
+    @transaction.atomic
     def post(self, request, pk):
         pago = self.get_pago(request, pk)
+        if pago.estado == Pago.Estado.PAGADO or pago.huella_cobro or pago.mercadopago_payment_id:
+            return HttpResponse("El pago está confirmado o tiene un cobro en curso.", status=409)
         pago.metodo_pago = Pago.MetodoPago.EFECTIVO
         pago.save()
         messages.success(
             request,
-            "Tu pago está pendiente. Avísale a tu coach que vas a pagar en efectivo y dile tu RUT para que confirme tu pago.",
+            "Tu pago está pendiente. Acércate a recepción con tu RUT para que el personal autorizado registre el cobro.",
         )
         return redirect("mi_cuenta")
 
@@ -354,11 +387,16 @@ class PagoTransferenciaView(LoginRequiredMixin, PagoAccessMixin, View):
 
     def get(self, request, pk):
         pago = self.get_pago(request, pk)
+        if pago.estado in (Pago.Estado.REEMBOLSADO, Pago.Estado.REVISION):
+            return redirect("seleccionar_pago", pk=pago.pk)
         form = ComprobanteForm(instance=pago)
         return render(request, self.template_name, {"pago": pago, "form": form, "configuracion": ConfiguracionSitio.get_solo()})
 
+    @transaction.atomic
     def post(self, request, pk):
         pago = self.get_pago(request, pk)
+        if pago.estado == Pago.Estado.PAGADO or pago.huella_cobro or pago.mercadopago_payment_id:
+            return HttpResponse("El pago está confirmado o tiene un cobro en curso.", status=409)
         form = ComprobanteForm(request.POST, request.FILES, instance=pago)
         if form.is_valid():
             comprobante = form.save(commit=False)
@@ -374,40 +412,34 @@ class PagoTransferenciaView(LoginRequiredMixin, PagoAccessMixin, View):
 
 
 def _mercadopago_token():
-    """Prefers the token configured by the admin in Configuración del sitio; falls back to .env."""
-    return ConfiguracionSitio.get_solo().mercadopago_access_token or settings.MERCADOPAGO_ACCESS_TOKEN
+    return settings.MERCADOPAGO_ACCESS_TOKEN
 
 
 def _mercadopago_public_key():
-    return ConfiguracionSitio.get_solo().mercadopago_public_key
+    return settings.MERCADOPAGO_PUBLIC_KEY
 
 
 def _confirmar_pago_mercadopago(payment_id):
-    """Fetches a payment from Mercado Pago and marks the matching Pago as paid if approved."""
     sdk = mercadopago.SDK(_mercadopago_token())
     try:
-        info = sdk.payment().get(payment_id)["response"]
+        info = sdk.payment().get(payment_id, RequestOptions(connection_timeout=10.0, max_retries=0))["response"]
     except Exception:
-        return
-    pago_id = info.get("external_reference")
-    if not pago_id:
-        return
-    if str(pago_id).startswith("tienda-"):
-        compra_id = str(pago_id)[len("tienda-"):]
-        compra = CompraTienda.objects.filter(pk=compra_id).first() if compra_id.isdigit() else None
-        if compra:
-            _registrar_pago_compra(compra, payment_id, info.get("status"))
-        return
+        return False
+    if not isinstance(info, dict):
+        return False
+    referencia = str(info.get("external_reference", ""))
+    if referencia.startswith("tienda-"):
+        identificador = referencia[len("tienda-"):]
+        objeto = CompraTienda.objects.filter(pk=identificador).first() if identificador.isdigit() else None
+    else:
+        objeto = Pago.objects.filter(pk=referencia).first() if referencia.isdigit() else None
+    if not objeto:
+        return False
     try:
-        pago = Pago.objects.get(pk=pago_id)
-    except (Pago.DoesNotExist, ValueError):
-        return
-    pago.mercadopago_payment_id = str(payment_id)
-    pago.metodo_pago = Pago.MetodoPago.MERCADO_PAGO
-    if info.get("status") == "approved":
-        pago.estado = Pago.Estado.PAGADO
-        pago.fecha_pago = date.today()
-    pago.save()
+        confirmar_info(objeto, payment_id, info)
+    except (ConflictoCobro, ErrorConciliacion):
+        return False
+    return True
 
 
 class PagoMercadoPagoView(LoginRequiredMixin, PagoAccessMixin, View):
@@ -418,6 +450,8 @@ class PagoMercadoPagoView(LoginRequiredMixin, PagoAccessMixin, View):
 
     def get(self, request, pk):
         pago = self.get_pago(request, pk)
+        if pago.estado in (Pago.Estado.REEMBOLSADO, Pago.Estado.REVISION):
+            return redirect("seleccionar_pago", pk=pago.pk)
         public_key = _mercadopago_public_key()
         if not (public_key and _mercadopago_token()):
             messages.warning(request, "El pago con débito o crédito todavía no está disponible. Elige efectivo o transferencia.")
@@ -445,37 +479,43 @@ class PagoMercadoPagoProcesarView(LoginRequiredMixin, PagoAccessMixin, View):
         except ValueError:
             return JsonResponse({"error": "Solicitud inválida."}, status=400)
 
+        if not isinstance(body, dict):
+            return JsonResponse({"error": "Solicitud inválida."}, status=400)
         card_token = body.get("token")
         if not card_token:
             return JsonResponse({"error": "Faltan datos de la tarjeta."}, status=400)
+
+        try:
+            cuotas = int(body.get("installments") or 1)
+        except (ValueError, TypeError):
+            return JsonResponse({"error": "Cuotas inválidas."}, status=400)
+        if cuotas < 1 or cuotas > 48:
+            return JsonResponse({"error": "Cuotas inválidas."}, status=400)
 
         payment_data = {
             "transaction_amount": float(pago.monto),
             "token": card_token,
             "description": f"Plan {pago.membresia.plan.nombre} - {pago.periodo}",
-            "installments": int(body.get("installments") or 1),
+            "installments": cuotas,
             "payment_method_id": body.get("payment_method_id"),
             "issuer_id": body.get("issuer_id"),
             "payer": body.get("payer") or {},
             "external_reference": str(pago.pk),
         }
+        if request.is_secure():
+            payment_data["notification_url"] = request.build_absolute_uri(reverse("mercadopago_webhook"))
         sdk = mercadopago.SDK(token)
         try:
-            result = sdk.payment().create(payment_data)
-            info = result["response"]
+            info = cobrar(pago, payment_data, sdk)
+        except ConflictoCobro as error:
+            return JsonResponse({"error": str(error)}, status=409)
         except Exception:
+            evento("cobro_membresia", resultado="respuesta_incierta")
             return JsonResponse({"error": "No pudimos conectar con Mercado Pago. Intenta nuevamente."}, status=502)
 
         estado_mp = info.get("status")
         if not estado_mp:
-            return JsonResponse({"error": info.get("message") or "El pago fue rechazado."}, status=400)
-
-        pago.mercadopago_payment_id = str(info.get("id", ""))
-        pago.metodo_pago = Pago.MetodoPago.MERCADO_PAGO
-        if estado_mp == "approved":
-            pago.estado = Pago.Estado.PAGADO
-            pago.fecha_pago = date.today()
-        pago.save()
+            return JsonResponse({"error": "No se pudo aceptar el pago. Revisa los datos o consulta con administración."}, status=400)
 
         return JsonResponse({"status": estado_mp, "status_detail": info.get("status_detail", "")})
 
@@ -485,7 +525,7 @@ class MercadoPagoRetornoView(LoginRequiredMixin, PagoAccessMixin, View):
 
     def get(self, request, pk):
         pago = self.get_pago(request, pk)
-        payment_id = request.GET.get("payment_id") or request.GET.get("collection_id")
+        payment_id = pago.mercadopago_payment_id
         if payment_id and _mercadopago_token():
             _confirmar_pago_mercadopago(payment_id)
             pago.refresh_from_db()
@@ -500,50 +540,34 @@ class MercadoPagoRetornoView(LoginRequiredMixin, PagoAccessMixin, View):
 @method_decorator(csrf_exempt, name="dispatch")
 class MercadoPagoWebhookView(View):
     def post(self, request):
-        payment_id = request.GET.get("data.id") or request.GET.get("id")
-        topic = request.GET.get("type") or request.GET.get("topic")
+        if not settings.MERCADOPAGO_WEBHOOK_SECRET:
+            return HttpResponse(status=503)
+        payment_id = request.GET.get("data.id")
+        if not firma_webhook_valida(request, payment_id):
+            evento("webhook", resultado="firma_invalida")
+            return HttpResponse(status=403)
+        try:
+            body = json.loads(request.body or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            return HttpResponse(status=400)
+        if not isinstance(body, dict):
+            return HttpResponse(status=400)
+        data = body.get("data") or {}
+        if not isinstance(data, dict):
+            return HttpResponse(status=400)
+        if data.get("id") is not None and str(data["id"]).lower() != str(payment_id).lower():
+            return HttpResponse(status=400)
+        topic = request.GET.get("type") or request.GET.get("topic") or body.get("type")
         if topic == "payment" and payment_id and _mercadopago_token():
-            _confirmar_pago_mercadopago(payment_id)
+            if not _confirmar_pago_mercadopago(payment_id):
+                return HttpResponse(status=503)
         return HttpResponse(status=200)
 
     def get(self, request):
-        return HttpResponse(status=200)
+        return HttpResponse(status=405)
 
 
-def _es_admin(usuario):
-    return usuario.is_authenticated and (usuario.rol == Usuario.Rol.ADMIN or usuario.is_staff)
-
-
-def _es_coach(usuario):
-    return usuario.is_authenticated and usuario.rol == Usuario.Rol.COACH
-
-
-class AdminRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
-    """Solo administradores. Las vistas que no tocan finanzas ponen permite_coach = True
-    y también dejan entrar al coach."""
-
-    login_url = reverse_lazy("login")
-    permite_coach = False
-
-    def test_func(self):
-        usuario = self.request.user
-        return _es_admin(usuario) or (self.permite_coach and _es_coach(usuario))
-
-    def handle_no_permission(self):
-        if _es_coach(self.request.user):
-            messages.warning(self.request, "Esa sección es solo para administración.")
-            return redirect("dashboard")
-        if self.request.user.is_authenticated:
-            return redirect("mi_cuenta")
-        return super().handle_no_permission()
-
-
-def _socio_puede_acceder(usuario):
-    """A socio unlocks rutinas/servicios once their membership is active AND
-    they've completed at least one payment (their first payment)."""
-    tiene_membresia_activa = Membresia.objects.filter(usuario=usuario, estado=Membresia.Estado.ACTIVA).exists()
-    ha_pagado = Pago.objects.filter(membresia__usuario=usuario, estado=Pago.Estado.PAGADO).exists()
-    return tiene_membresia_activa and ha_pagado
+_socio_puede_acceder = socio_puede_acceder
 
 
 class MembresiaActivaRequiredMixin(LoginRequiredMixin):
@@ -553,10 +577,12 @@ class MembresiaActivaRequiredMixin(LoginRequiredMixin):
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
-            if not es_admin and not _socio_puede_acceder(request.user):
-                messages.warning(request, "Necesitas completar el pago de tu plan para acceder a esta sección.")
-                return redirect("mi_cuenta")
+            es_admin = _es_admin(request.user)
+            if not es_admin:
+                request.estado_acceso_socio = estado_acceso(request.user)
+                if not request.estado_acceso_socio.permitido:
+                    messages.warning(request, request.estado_acceso_socio.mensaje)
+                    return redirect("mi_cuenta")
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -594,7 +620,7 @@ def _consejo_del_dia(tipo):
     consejos = list(Consejo.objects.filter(tipo=tipo, activo=True))
     if not consejos:
         return None
-    indice = date.today().toordinal() % len(consejos)
+    indice = timezone.localdate().toordinal() % len(consejos)
     return consejos[indice]
 
 
@@ -643,6 +669,8 @@ class DashboardView(AdminRequiredMixin, TemplateView):
             })
             return context
         context["ver_finanzas"] = True
+        context["asistencia_hoy"] = Asistencia.objects.filter(fecha=hoy).count()
+        context["actividad_reciente"] = EventoAuditoria.objects.select_related("actor")[:6]
 
         ingresos_mes = (
             Pago.objects.filter(estado=Pago.Estado.PAGADO, periodo=periodo_actual).aggregate(total=Sum("monto"))[
@@ -690,7 +718,9 @@ class DashboardView(AdminRequiredMixin, TemplateView):
                 .exclude(comprobante="")
                 .select_related("membresia__usuario")
                 .order_by("-id"),
-                "pedidos_pendientes": CompraTienda.objects.filter(estado__in=[CompraTienda.Estado.PAGADA, CompraTienda.Estado.PAGA_AL_RETIRAR]).count(),
+                "pedidos_pendientes": CompraTienda.objects.filter(
+                    estado__in=[CompraTienda.Estado.PAGADA, CompraTienda.Estado.PAGA_AL_RETIRAR]
+                ).count(),
                 "contrataciones_pendientes": ContratacionServicio.objects.filter(
                     estado=ContratacionServicio.Estado.SOLICITADO
                 ).count(),
@@ -709,7 +739,7 @@ class SocioListView(AdminRequiredMixin, ListView):
     paginate_by = 20
 
     def get_queryset(self):
-        qs = Usuario.objects.filter(rol=Usuario.Rol.SOCIO).order_by("nombre", "apellido")
+        qs = socios_del_operador(self.request.user).order_by("nombre", "apellido")
         q = self.request.GET.get("q")
         if q:
             qs = qs.filter(
@@ -729,7 +759,7 @@ class SocioDetailView(AdminRequiredMixin, DetailView):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        return qs if _es_admin(self.request.user) else qs.filter(rol=Usuario.Rol.SOCIO)
+        return qs.filter(pk__in=socios_del_operador(self.request.user))
     template_name = "socios/socio_detail.html"
     context_object_name = "socio"
 
@@ -738,13 +768,13 @@ class SocioDetailView(AdminRequiredMixin, DetailView):
         context["membresias"] = self.object.membresias.select_related("plan").order_by("-fecha_inicio")
         context["pagos"] = Pago.objects.filter(membresia__usuario=self.object).select_related("membresia")
         context["rutinas"] = self.object.rutinas.prefetch_related("items__ejercicio")
-        context["ultima_evaluacion"] = EvaluacionFisica.objects.filter(usuario=self.object).first()
-        context["anamnesis"] = Anamnesis.objects.filter(socio=self.object).first()
+        context["ultima_evaluacion"] = EvaluacionFisica.objects.filter(usuario=self.object).first() if _es_coach(self.request.user) else None
+        context["anamnesis"] = Anamnesis.objects.filter(socio=self.object).first() if _es_coach(self.request.user) else None
+        context["asistencias"] = self.object.asistencias.all()[:20]
         return context
 
 
 class SocioCreateView(AdminRequiredMixin, CreateView):
-    permite_coach = True
     model = Usuario
     form_class = SocioCreateForm
     template_name = "socios/socio_form.html"
@@ -759,12 +789,11 @@ class SocioCreateView(AdminRequiredMixin, CreateView):
 
 
 class SocioUpdateView(AdminRequiredMixin, UpdateView):
-    permite_coach = True
     model = Usuario
 
     def get_queryset(self):
         qs = super().get_queryset()
-        return qs if _es_admin(self.request.user) else qs.filter(rol=Usuario.Rol.SOCIO)
+        return qs.filter(pk__in=socios_del_operador(self.request.user))
     form_class = SocioForm
     template_name = "socios/socio_form.html"
 
@@ -836,7 +865,7 @@ class MembresiaCreateView(AdminRequiredMixin, CreateView):
         socio_id = self.request.GET.get("socio")
         if socio_id:
             initial["usuario"] = socio_id
-            initial["fecha_inicio"] = date.today()
+            initial["fecha_inicio"] = timezone.localdate()
         return initial
 
     def form_valid(self, form):
@@ -912,11 +941,16 @@ class PagoCreateView(AdminRequiredMixin, CreateView):
         return super().form_valid(form)
 
 
+@method_decorator(transaction.atomic, name="dispatch")
 class PagoUpdateView(AdminRequiredMixin, UpdateView):
     model = Pago
     form_class = PagoForm
     template_name = "socios/pago_form.html"
     success_url = reverse_lazy("pago_list")
+
+    def get_queryset(self):
+        pagos = super().get_queryset()
+        return pagos.select_for_update() if self.request.method == "POST" else pagos
 
     def form_valid(self, form):
         messages.success(self.request, "Pago actualizado correctamente.")
@@ -924,9 +958,14 @@ class PagoUpdateView(AdminRequiredMixin, UpdateView):
 
 
 class PagoMarcarPagadoView(AdminRequiredMixin, View):
+    @transaction.atomic
     def post(self, request, pk):
-        pago = get_object_or_404(Pago, pk=pk)
-        pago.fecha_pago = date.today()
+        pago = get_object_or_404(Pago.objects.select_for_update(), pk=pk)
+        if pago.huella_cobro or pago.mercadopago_payment_id:
+            return HttpResponse("Hay un cobro en línea registrado. Revisa su confirmación.", status=409)
+        if pago.estado == Pago.Estado.PAGADO:
+            return redirect("pago_list")
+        pago.fecha_pago = timezone.localdate()
         pago.estado = Pago.Estado.PAGADO
         pago.save()
         messages.success(request, f"Pago de {pago.membresia.usuario} marcado como pagado.")
@@ -946,16 +985,21 @@ class PagosPendientesListView(AdminRequiredMixin, ListView):
     def get_queryset(self):
         return (
             Pago.objects.exclude(comprobante="")
-            .exclude(estado=Pago.Estado.PAGADO)
+            .filter(estado__in=[Pago.Estado.PENDIENTE, Pago.Estado.ATRASADO, Pago.Estado.RECHAZADO],
+                    huella_cobro="", mercadopago_payment_id="")
             .select_related("membresia__usuario", "membresia__plan")
             .order_by("fecha_vencimiento")
         )
 
 
 class PagoRechazarComprobanteView(AdminRequiredMixin, View):
+    @transaction.atomic
     def post(self, request, pk):
-        pago = get_object_or_404(Pago, pk=pk)
+        pago = get_object_or_404(Pago.objects.select_for_update(), pk=pk)
+        if pago.estado == Pago.Estado.PAGADO or pago.huella_cobro or pago.mercadopago_payment_id:
+            return HttpResponse("El pago está confirmado o tiene un cobro en curso.", status=409)
         pago.comprobante = None
+        pago.estado = Pago.Estado.RECHAZADO
         pago.metodo_pago = ""
         pago.save()
         messages.info(request, f"Comprobante de {pago.membresia.usuario} rechazado. El socio deberá subir uno nuevo.")
@@ -1003,7 +1047,9 @@ class MiCuentaView(LoginRequiredMixin, TemplateView):
         usuario = self.request.user
         hoy = timezone.localdate()
 
-        membresia = usuario.membresias.select_related("plan").order_by("-fecha_fin").first()
+        request_estado = estado_acceso(usuario)
+        self.request.estado_acceso_socio = request_estado
+        membresia = request_estado.membresia
         progreso = None
         dias_restantes = None
         if membresia:
@@ -1014,7 +1060,7 @@ class MiCuentaView(LoginRequiredMixin, TemplateView):
                 progreso = max(0, min(100, round(transcurridos / total_dias * 100)))
 
         pagos = Pago.objects.filter(membresia__usuario=usuario).select_related("membresia").order_by("-fecha_vencimiento")
-        proximo_pago = pagos.exclude(estado=Pago.Estado.PAGADO).order_by("fecha_vencimiento").first()
+        proximo_pago = pagos.filter(estado__in=[Pago.Estado.PENDIENTE, Pago.Estado.ATRASADO, Pago.Estado.RECHAZADO]).order_by("fecha_vencimiento").first()
 
         rutina_activa = usuario.rutinas.filter(activa=True).order_by("-fecha_asignacion").first()
 
@@ -1023,7 +1069,7 @@ class MiCuentaView(LoginRequiredMixin, TemplateView):
             usuario=usuario, fecha_fin__isnull=False,
             fecha_inicio__year=hoy.year, fecha_inicio__month=hoy.month,
         )
-        dias_entrenados = {s.fecha_inicio.day for s in sesiones_mes}
+        dias_entrenados = {timezone.localtime(s.fecha_inicio).day for s in sesiones_mes}
         calendario_mes = [
             {"dia": d, "entrenado": d in dias_entrenados, "es_hoy": d == hoy.day, "es_futuro": d > hoy.day}
             for d in range(1, dias_en_mes + 1)
@@ -1040,6 +1086,9 @@ class MiCuentaView(LoginRequiredMixin, TemplateView):
                 "pagos": pagos,
                 "proximo_pago": proximo_pago,
                 "rutinas_count": usuario.rutinas.filter(activa=True).count(),
+                "proximas_citas": usuario.citas.filter(fecha__gte=hoy).exclude(estado=Cita.Estado.CANCELADA).select_related("profesional")[:3],
+                "objetivo_mensual": usuario.objetivo_mensual,
+                "asistencias_mes": usuario.asistencias.filter(fecha__year=hoy.year, fecha__month=hoy.month).count(),
                 "rutina_activa": rutina_activa,
                 "consejo_motivacion": _consejo_del_dia(Consejo.Tipo.MOTIVACION),
                 "consejo_sabias_que": _consejo_del_dia(Consejo.Tipo.SABIAS_QUE),
@@ -1102,12 +1151,12 @@ class RutinaCreateView(AdminRequiredMixin, View):
         socio_id = request.GET.get("socio")
         if socio_id:
             initial["usuario"] = socio_id
-        form = RutinaForm(initial=initial)
+        form = RutinaForm(initial=initial, operador=request.user)
         formset = RutinaEjercicioFormSet()
         return render(request, self.template_name, {"form": form, "formset": formset, "grupo_choices": Ejercicio.GrupoMuscular.choices})
 
     def post(self, request):
-        form = RutinaForm(request.POST)
+        form = RutinaForm(request.POST, operador=request.user)
         formset = RutinaEjercicioFormSet(request.POST)
         if form.is_valid() and formset.is_valid():
             with transaction.atomic():
@@ -1124,14 +1173,14 @@ class RutinaUpdateView(AdminRequiredMixin, View):
     template_name = "socios/rutina_form.html"
 
     def get(self, request, pk):
-        rutina = get_object_or_404(Rutina, pk=pk)
-        form = RutinaForm(instance=rutina)
+        rutina = get_object_or_404(Rutina, pk=pk, usuario__in=socios_del_operador(request.user))
+        form = RutinaForm(instance=rutina, operador=request.user)
         formset = RutinaEjercicioFormSet(instance=rutina)
         return render(request, self.template_name, {"form": form, "formset": formset, "object": rutina, "grupo_choices": Ejercicio.GrupoMuscular.choices})
 
     def post(self, request, pk):
-        rutina = get_object_or_404(Rutina, pk=pk)
-        form = RutinaForm(request.POST, instance=rutina)
+        rutina = get_object_or_404(Rutina, pk=pk, usuario__in=socios_del_operador(request.user))
+        form = RutinaForm(request.POST, instance=rutina, operador=request.user)
         formset = RutinaEjercicioFormSet(request.POST, instance=rutina)
         if form.is_valid() and formset.is_valid():
             with transaction.atomic():
@@ -1143,6 +1192,9 @@ class RutinaUpdateView(AdminRequiredMixin, View):
 
 
 class RutinaDeleteView(BaseDeleteView):
+    def get_queryset(self):
+        return super().get_queryset().filter(usuario__in=socios_del_operador(self.request.user))
+
     permite_coach = True
     model = Rutina
     list_url_name = "socio_list"
@@ -1301,8 +1353,16 @@ def _agrupar_formset_por_ejercicio(formset, sesion=None):
 
 
 class IniciarEntrenamientoView(MembresiaActivaRequiredMixin, View):
+    def get(self, request, pk):
+        return self.post(request, pk)
+
+    @transaction.atomic
     def post(self, request, pk):
-        rutina = get_object_or_404(Rutina, pk=pk, usuario=request.user)
+        Usuario.objects.select_for_update().get(pk=request.user.pk)
+        rutina = get_object_or_404(Rutina, pk=pk, usuario=request.user, activa=True)
+        abierta = SesionEntrenamiento.objects.filter(usuario=request.user, fecha_fin__isnull=True).first()
+        if abierta:
+            return redirect("entrenamiento_activo", pk=abierta.pk)
         sesion = SesionEntrenamiento.objects.create(
             usuario=request.user, rutina=rutina, nombre_rutina=rutina.nombre
         )
@@ -1339,7 +1399,7 @@ class IniciarEntrenamientoView(MembresiaActivaRequiredMixin, View):
                     SerieRegistrada(
                         sesion=sesion, ejercicio=item.ejercicio, orden_ejercicio=orden, numero_serie=numero,
                         peso=peso_inicial,
-                        repeticiones=anterior.repeticiones if anterior else 0,
+                        repeticiones=anterior.repeticiones if anterior else (int(item.repeticiones.split("-")[0]) if item.repeticiones.split("-")[0].isdigit() else 0),
                     )
                 )
         SerieRegistrada.objects.bulk_create(series_a_crear)
@@ -1350,7 +1410,10 @@ class EntrenamientoActivoView(MembresiaActivaRequiredMixin, View):
     template_name = "socios/entrenamiento_activo.html"
 
     def get_sesion(self, request, pk):
-        return get_object_or_404(SesionEntrenamiento, pk=pk, usuario=request.user, fecha_fin__isnull=True)
+        sesiones = SesionEntrenamiento.objects.all()
+        if request.method == "POST":
+            sesiones = sesiones.select_for_update()
+        return get_object_or_404(sesiones, pk=pk, usuario=request.user, fecha_fin__isnull=True)
 
     def get(self, request, pk):
         sesion = self.get_sesion(request, pk)
@@ -1361,8 +1424,19 @@ class EntrenamientoActivoView(MembresiaActivaRequiredMixin, View):
             {"sesion": sesion, "formset": formset, "grupos": _agrupar_formset_por_ejercicio(formset, sesion)},
         )
 
+    @transaction.atomic
     def post(self, request, pk):
         sesion = self.get_sesion(request, pk)
+        control = request.POST.get("control")
+        if control in ("pausar", "reanudar"):
+            ahora = timezone.now()
+            if control == "pausar" and not sesion.pausada_desde:
+                sesion.pausada_desde = ahora
+            elif control == "reanudar" and sesion.pausada_desde:
+                sesion.segundos_pausados += max(0, int((ahora - sesion.pausada_desde).total_seconds()))
+                sesion.pausada_desde = None
+            sesion.save(update_fields=["pausada_desde", "segundos_pausados"])
+            return JsonResponse({"pausada": bool(sesion.pausada_desde), "segundos": int(sesion.duracion.total_seconds())})
         qs = sesion.series.select_related("ejercicio").order_by("orden_ejercicio", "numero_serie")
         formset = SerieRegistradaFormSet(request.POST, queryset=qs)
         if formset.is_valid():
@@ -1372,8 +1446,12 @@ class EntrenamientoActivoView(MembresiaActivaRequiredMixin, View):
                 sesion.save()
                 messages.success(request, "¡Entrenamiento finalizado! Buen trabajo 💪")
                 return redirect("detalle_entrenamiento", pk=sesion.pk)
+            if request.POST.get("autosave"):
+                return JsonResponse({"guardado": True})
             messages.success(request, "Progreso guardado.")
-            return redirect("entrenamiento_activo", pk=sesion.pk)
+            return redirect("mis_rutinas")
+        if request.POST.get("autosave"):
+            return JsonResponse({"guardado": False, "errores": formset.errors}, status=400)
         return render(
             request, self.template_name,
             {"sesion": sesion, "formset": formset, "grupos": _agrupar_formset_por_ejercicio(formset, sesion)},
@@ -1418,12 +1496,26 @@ class HistorialEntrenamientosView(MembresiaActivaRequiredMixin, ListView):
     def get_queryset(self):
         return SesionEntrenamiento.objects.filter(
             usuario=self.request.user, fecha_fin__isnull=False
+        ).annotate(
+            completadas_calculadas=Count("series", filter=Q(series__completada=True)),
+            volumen_calculado=Sum(F("series__peso") * F("series__repeticiones"),
+                                 filter=Q(series__completada=True), output_field=DecimalField()),
         ).order_by("-fecha_inicio")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         evaluaciones, filas = _tabla_progreso(EvaluacionFisica.objects.filter(usuario=self.request.user))
         context["records"] = _calcular_records(self.request.user)
+        sesiones = list(self.get_queryset()[:12])[::-1]
+        mayor = max((s.volumen_calculado or 0 for s in sesiones), default=1) or 1
+        context["volumen_historial"] = [{"fecha": s.fecha_inicio, "volumen": s.volumen_calculado or 0,
+            "alto": max(2, round(float((s.volumen_calculado or 0) / mayor) * 100))} for s in sesiones]
+        lunes = timezone.localdate() - timedelta(days=timezone.localdate().weekday())
+        context["frecuencia_semanal"] = [{"fecha": lunes - timedelta(weeks=i), "sesiones":
+            SesionEntrenamiento.objects.filter(usuario=self.request.user, fecha_fin__isnull=False,
+                fecha_inicio__date__gte=lunes-timedelta(weeks=i), fecha_inicio__date__lt=lunes-timedelta(weeks=i-1)).count()} for i in reversed(range(4))]
+        context["asistencias_mes"] = Asistencia.objects.filter(usuario=self.request.user,
+            fecha__year=timezone.localdate().year, fecha__month=timezone.localdate().month).count()
         context.update({"evaluaciones": evaluaciones, "filas": filas, "resumen": _resumen_progreso(evaluaciones)})
         return context
 
@@ -1503,7 +1595,8 @@ class PedidoProductoListView(AdminRequiredMixin, ListView):
         qs = CompraTienda.objects.select_related("usuario").prefetch_related("items__producto")
         filtro = self._filtro()
         if filtro == "por_entregar":
-            qs = qs.filter(estado__in=[CompraTienda.Estado.PAGADA, CompraTienda.Estado.PAGA_AL_RETIRAR])
+            qs = qs.filter(estado__in=[CompraTienda.Estado.PAGADA, CompraTienda.Estado.PAGA_AL_RETIRAR],
+                           monto_reembolsado=0).exclude(estado_pasarela__in=["refunded", "charged_back", "in_mediation"])
         elif filtro != "todas":
             qs = qs.filter(estado=filtro)
         return qs.order_by("-fecha")
@@ -1517,8 +1610,9 @@ class PedidoProductoListView(AdminRequiredMixin, ListView):
 class PedidoProductoMarcarEntregadoView(AdminRequiredMixin, View):
     """Entrega una compra. Si se pagaba al retirar, al entregarla queda pagada."""
 
+    @transaction.atomic
     def post(self, request, pk):
-        compra = get_object_or_404(CompraTienda, pk=pk)
+        compra = get_object_or_404(CompraTienda.objects.select_for_update(), pk=pk)
         if compra.por_entregar:
             if compra.estado == CompraTienda.Estado.PAGA_AL_RETIRAR:
                 compra.fecha_pago = timezone.now()
@@ -1530,18 +1624,23 @@ class PedidoProductoMarcarEntregadoView(AdminRequiredMixin, View):
 
 
 class CompraCancelarView(LoginRequiredMixin, View):
-    """El socio cancela una compra que aún no paga; el admin, cualquiera sin entregar.
+    """El socio o administrador cancela una compra sin pagar ni cobro en curso.
     El stock reservado vuelve a la tienda."""
 
     login_url = reverse_lazy("login")
 
+    @transaction.atomic
     def post(self, request, pk):
-        es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
+        es_admin = _es_admin(request.user)
         filtros = {"pk": pk} if es_admin else {"pk": pk, "usuario": request.user}
-        compra = get_object_or_404(CompraTienda, **filtros)
+        compra = get_object_or_404(CompraTienda.objects.select_for_update(), **filtros)
+        if compra.estado == CompraTienda.Estado.PENDIENTE_PAGO and (compra.huella_cobro or compra.mercadopago_payment_id):
+            messages.error(request, "Hay un cobro en curso. Espera su confirmación antes de cancelar.")
+            return redirect("pedido_list" if es_admin else reverse("tienda") + "?tab=compras")
+        if compra.estado == CompraTienda.Estado.PAGADA:
+            messages.error(request, "Una compra pagada requiere gestionar la devolución antes de cancelarla.")
+            return redirect("pedido_list")
         cancelables = [CompraTienda.Estado.PENDIENTE_PAGO, CompraTienda.Estado.PAGA_AL_RETIRAR]
-        if es_admin:
-            cancelables.append(CompraTienda.Estado.PAGADA)
         if compra.estado in cancelables:
             with transaction.atomic():
                 compra.devolver_stock()
@@ -1577,18 +1676,7 @@ def _carrito(request):
 
 
 def _registrar_pago_compra(compra, payment_id, estado_mp):
-    """Guarda el resultado de Mercado Pago en la compra; si se aprobó, descuenta el stock."""
-    with transaction.atomic():
-        compra = CompraTienda.objects.select_for_update().get(pk=compra.pk)
-        compra.mercadopago_payment_id = str(payment_id or "")
-        campos = ["mercadopago_payment_id"]
-        if estado_mp == "approved" and compra.estado == CompraTienda.Estado.PENDIENTE_PAGO:
-            compra.descontar_stock()
-            compra.estado = CompraTienda.Estado.PAGADA
-            compra.fecha_pago = timezone.now()
-            campos += ["estado", "fecha_pago"]
-        compra.save(update_fields=campos)
-    return compra
+    return registrar_resultado(compra, payment_id, estado_mp)
 
 
 def _clp(monto):
@@ -1710,7 +1798,7 @@ class CompraPagarProcesarView(LoginRequiredMixin, View):
     login_url = reverse_lazy("login")
 
     def post(self, request, pk):
-        compra = get_object_or_404(CompraTienda, pk=pk, usuario=request.user, estado=CompraTienda.Estado.PENDIENTE_PAGO)
+        compra = get_object_or_404(CompraTienda, pk=pk, usuario=request.user)
         token = _mercadopago_token()
         if not token:
             return JsonResponse({"error": "Mercado Pago no está configurado."}, status=400)
@@ -1718,29 +1806,40 @@ class CompraPagarProcesarView(LoginRequiredMixin, View):
             body = json.loads(request.body)
         except ValueError:
             return JsonResponse({"error": "Solicitud inválida."}, status=400)
+        if not isinstance(body, dict):
+            return JsonResponse({"error": "Solicitud inválida."}, status=400)
         if not body.get("token"):
             return JsonResponse({"error": "Faltan datos de la tarjeta."}, status=400)
-        if any(i.producto.stock < i.cantidad for i in compra.items.select_related("producto")):
-            return JsonResponse({"error": "Uno de los productos se quedó sin stock. Cancela esta compra y arma una nueva."}, status=409)
+
+        try:
+            cuotas = int(body.get("installments") or 1)
+        except (ValueError, TypeError):
+            return JsonResponse({"error": "Cuotas inválidas."}, status=400)
+        if cuotas < 1 or cuotas > 48:
+            return JsonResponse({"error": "Cuotas inválidas."}, status=400)
 
         payment_data = {
             "transaction_amount": float(compra.total),
             "token": body["token"],
             "description": f"Compra #{compra.pk} tienda",
-            "installments": int(body.get("installments") or 1),
+            "installments": cuotas,
             "payment_method_id": body.get("payment_method_id"),
             "issuer_id": body.get("issuer_id"),
             "payer": body.get("payer") or {},
             "external_reference": f"tienda-{compra.pk}",
         }
+        if request.is_secure():
+            payment_data["notification_url"] = request.build_absolute_uri(reverse("mercadopago_webhook"))
         try:
-            info = mercadopago.SDK(token).payment().create(payment_data)["response"]
+            info = cobrar(compra, payment_data, mercadopago.SDK(token))
+        except ConflictoCobro as error:
+            return JsonResponse({"error": str(error)}, status=409)
         except Exception:
+            evento("cobro_tienda", resultado="respuesta_incierta")
             return JsonResponse({"error": "No pudimos conectar con Mercado Pago. Intenta nuevamente."}, status=502)
         estado_mp = info.get("status")
         if not estado_mp:
-            return JsonResponse({"error": info.get("message") or "El pago fue rechazado."}, status=400)
-        _registrar_pago_compra(compra, info.get("id"), estado_mp)
+            return JsonResponse({"error": "No se pudo aceptar el pago. Revisa los datos o consulta con administración."}, status=400)
         return JsonResponse({"status": estado_mp, "status_detail": info.get("status_detail", "")})
 
 
@@ -1786,12 +1885,30 @@ class ContratacionServicioListView(AdminRequiredMixin, ListView):
     paginate_by = 25
 
     def get_queryset(self):
-        return ContratacionServicio.objects.select_related("usuario", "servicio").order_by("-fecha_solicitud")
+        return ContratacionServicio.objects.select_related("usuario", "servicio", "profesional").order_by("-fecha_solicitud")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["profesionales"] = Usuario.objects.filter(
+            rol__in=[Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA], activo=True,
+        ).order_by("nombre", "apellido")
+        return context
 
 
 class ContratacionServicioMarcarConfirmadoView(AdminRequiredMixin, View):
+    @transaction.atomic
     def post(self, request, pk):
-        contratacion = get_object_or_404(ContratacionServicio, pk=pk)
+        contratacion = get_object_or_404(ContratacionServicio.objects.select_for_update(), pk=pk)
+        if contratacion.estado == ContratacionServicio.Estado.CANCELADO:
+            return HttpResponse(status=409)
+        if contratacion.servicio.rol_profesional:
+            profesional_id = request.POST.get("profesional", "")
+            if not profesional_id.isdecimal():
+                messages.error(request, "Elige el profesional que atenderá al socio.")
+                return redirect("contratacion_list")
+            contratacion.profesional = get_object_or_404(
+                Usuario, pk=profesional_id, rol=contratacion.servicio.rol_profesional, activo=True,
+            )
         contratacion.estado = ContratacionServicio.Estado.CONFIRMADO
         contratacion.save()
         messages.success(request, "Servicio confirmado.")
@@ -1994,8 +2111,8 @@ class ProfesionalRequiredMixin(LoginRequiredMixin):
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
-            if not (es_admin or request.user.rol == self.rol_requerido):
+            es_admin = _es_admin(request.user)
+            if not es_admin and request.user.rol != self.rol_requerido:
                 messages.warning(request, "No tienes acceso a esta sección.")
                 return redirect("mi_cuenta")
         return super().dispatch(request, *args, **kwargs)
@@ -2014,16 +2131,7 @@ def _ocupados_agenda(profesional, desde, hasta):
     return ocupados
 
 
-def _pacientes_del_profesional(usuario, rol):
-    """Socios que atiende este profesional: con el servicio contratado, con pack de kine o ya atendidos."""
-    ids = set(
-        ContratacionServicio.objects.filter(servicio__rol_profesional=rol)
-        .exclude(estado=ContratacionServicio.Estado.CANCELADO).values_list("usuario_id", flat=True)
-    )
-    if rol == Usuario.Rol.KINESIOLOGO:
-        ids |= set(SaldoSesionesKinesiologia.objects.filter(kinesiologo=usuario).values_list("cliente_id", flat=True))
-    ids |= set(NotaProfesional.objects.filter(profesional=usuario).values_list("socio_id", flat=True))
-    return Usuario.objects.filter(pk__in=ids, rol=Usuario.Rol.SOCIO).order_by("nombre", "apellido")
+_pacientes_del_profesional = pacientes_del_profesional
 
 
 class PanelProfesionalView(ProfesionalRequiredMixin, TemplateView):
@@ -2039,6 +2147,10 @@ class PanelProfesionalView(ProfesionalRequiredMixin, TemplateView):
             .select_related("usuario", "servicio")
             .order_by("-fecha_solicitud")
         )
+        if self.request.user.rol == self.rol_requerido:
+            contrataciones = contrataciones.filter(
+                profesional=self.request.user, estado=ContratacionServicio.Estado.CONFIRMADO,
+            )
         clientes_ids = {c.usuario_id for c in contrataciones}
         saldos_kine = []
         if self.rol_requerido == Usuario.Rol.KINESIOLOGO:
@@ -2049,6 +2161,9 @@ class PanelProfesionalView(ProfesionalRequiredMixin, TemplateView):
             saldos_kine = list(saldos_kine)
             clientes_ids |= {s.cliente_id for s in saldos_kine}
         consultas_qs = NotaProfesional.objects.filter(socio__in=clientes_ids)
+        if self.request.user.rol == self.rol_requerido:
+            clientes_ids = set(_pacientes_del_profesional(self.request.user).values_list("pk", flat=True))
+            consultas_qs = NotaProfesional.objects.filter(profesional=self.request.user, socio__in=clientes_ids)
         proximas_citas = Cita.objects.filter(
             profesional__rol=self.rol_requerido, socio__isnull=False, fecha__gte=hoy, estado=Cita.Estado.AGENDADA,
         ).select_related("socio")
@@ -2121,6 +2236,8 @@ class PacientesProfesionalView(ProfesionalRequiredMixin, TemplateView):
 
         contrataciones = ContratacionServicio.objects.filter(servicio__rol_profesional=self.rol_requerido).exclude(
             estado=ContratacionServicio.Estado.CANCELADO).select_related("servicio")
+        if propio:
+            contrataciones = contrataciones.filter(profesional=usuario, estado=ContratacionServicio.Estado.CONFIRMADO)
         servicio_por_socio = {c.usuario_id: c for c in contrataciones.order_by("fecha_solicitud")}
         saldos = {}
         if es_kine:
@@ -2128,7 +2245,8 @@ class PacientesProfesionalView(ProfesionalRequiredMixin, TemplateView):
             if propio:
                 qs = qs.filter(kinesiologo=usuario)
             saldos = {s.cliente_id: s for s in qs}
-        ids = set(servicio_por_socio) | set(saldos)
+        ids = (_pacientes_del_profesional(usuario, self.rol_requerido).values("pk") if propio
+               else Usuario.objects.filter(rol=Usuario.Rol.SOCIO).values("pk"))
 
         notas = NotaProfesional.objects.filter(socio__in=ids, profesional__rol=self.rol_requerido)
         if propio:
@@ -2144,9 +2262,14 @@ class PacientesProfesionalView(ProfesionalRequiredMixin, TemplateView):
             for s in sesiones.order_by("fecha"):
                 ultima_sesion[s.cliente_id] = s
         else:
-            for ev in EvaluacionNutricional.objects.filter(socio__in=ids).order_by("fecha"):
+            evals = EvaluacionNutricional.objects.filter(socio__in=ids)
+            planes = PlanNutricional.objects.filter(socio__in=ids)
+            if propio:
+                evals = evals.filter(profesional=usuario)
+                planes = planes.filter(profesional=usuario)
+            for ev in evals.order_by("fecha"):
                 ultima_eval[ev.socio_id] = ev
-            for plan in PlanNutricional.objects.filter(socio__in=ids).order_by("fecha"):
+            for plan in planes.order_by("fecha"):
                 ultimo_plan[plan.socio_id] = plan
 
         filas = []
@@ -2223,11 +2346,18 @@ class PanelNutricionistaView(PanelProfesionalView):
             notas = notas.filter(profesional=usuario)
 
         pacientes_ids = {c.usuario_id for c in context["contrataciones"] if c.estado != ContratacionServicio.Estado.SOLICITADO}
+        if es_nutri:
+            pacientes_ids = _pacientes_del_profesional(usuario).values("pk")
         pacientes = Usuario.objects.filter(pk__in=pacientes_ids).order_by("nombre", "apellido")
         ultima_eval, ultimo_plan, ultima_nota = {}, {}, {}
-        for ev in EvaluacionNutricional.objects.filter(socio__in=pacientes_ids).order_by("fecha"):
+        evaluaciones = EvaluacionNutricional.objects.filter(socio__in=pacientes_ids)
+        planes = PlanNutricional.objects.filter(socio__in=pacientes_ids)
+        if es_nutri:
+            evaluaciones = evaluaciones.filter(profesional=usuario)
+            planes = planes.filter(profesional=usuario)
+        for ev in evaluaciones.order_by("fecha"):
             ultima_eval[ev.socio_id] = ev
-        for plan in PlanNutricional.objects.filter(socio__in=pacientes_ids).order_by("fecha"):
+        for plan in planes.order_by("fecha"):
             ultimo_plan[plan.socio_id] = plan
         for nota in notas.filter(socio__in=pacientes_ids).order_by("fecha"):
             ultima_nota[nota.socio_id] = nota
@@ -2298,7 +2428,19 @@ def _seguimiento_nutricional(evaluaciones):
     return series, resumen[:4]
 
 
-class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
+class AgendaSeguraMixin:
+    def dispatch(self, request, *args, **kwargs):
+        if request.method != "POST":
+            return super().dispatch(request, *args, **kwargs)
+        try:
+            with transaction.atomic():
+                return super().dispatch(request, *args, **kwargs)
+        except HorarioOcupado as error:
+            messages.error(request, error.messages[0])
+            return redirect(request.get_full_path())
+
+
+class ClienteProfesionalDetailView(AgendaSeguraMixin, ProfesionalRequiredMixin, View):
     """Ficha del paciente con pestañas: resumen, registrar consulta, historial y,
     para la nutricionista, plan nutricional."""
 
@@ -2321,18 +2463,28 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
     def _contexto(self, request, socio, tab, form=None, eval_form=None, plan_form=None, eval_nutri_form=None,
                   errores_documentos=None):
         hoy = timezone.localdate()
-        contratacion = ContratacionServicio.objects.filter(
+        contrataciones = ContratacionServicio.objects.filter(
             usuario=socio, servicio__rol_profesional=self.rol_requerido
-        ).select_related("servicio").order_by("-fecha_solicitud").first()
-        notas = list(NotaProfesional.objects.filter(socio=socio).select_related("profesional"))
+        ).select_related("servicio").order_by("-fecha_solicitud")
+        if not _es_admin(request.user):
+            contrataciones = contrataciones.filter(profesional=request.user)
+        contratacion = contrataciones.first()
+        notas_qs = NotaProfesional.objects.filter(socio=socio).select_related("profesional")
+        planes_qs = PlanNutricional.objects.filter(socio=socio)
+        evals_qs = EvaluacionNutricional.objects.filter(socio=socio).select_related("profesional")
+        if not _es_admin(request.user):
+            notas_qs = notas_qs.filter(profesional=request.user)
+            planes_qs = planes_qs.filter(profesional=request.user)
+            evals_qs = evals_qs.filter(profesional=request.user)
+        notas = list(notas_qs)
         evaluaciones = EvaluacionFisica.objects.filter(usuario=socio).select_related("profesional")
         saldo_kine = None
         if self.rol_requerido == Usuario.Rol.KINESIOLOGO and request.user.rol == Usuario.Rol.KINESIOLOGO:
             saldo_kine = SaldoSesionesKinesiologia.objects.filter(cliente=socio, kinesiologo=request.user).first()
         proxima = next((n for n in notas if n.proxima_cita and n.proxima_cita >= hoy), None)
         es_nutri = self.rol_requerido == Usuario.Rol.NUTRICIONISTA
-        plan_vigente = PlanNutricional.objects.filter(socio=socio).first() if es_nutri else None
-        evaluaciones_nutri = list(EvaluacionNutricional.objects.filter(socio=socio).select_related("profesional")) if es_nutri else []
+        plan_vigente = planes_qs.first() if es_nutri else None
+        evaluaciones_nutri = list(evals_qs) if es_nutri else []
         ultima_eval = evaluaciones_nutri[0] if evaluaciones_nutri else None
         if es_nutri and plan_form is None:
             plan_form = PlanNutricionalForm(base=plan_vigente)
@@ -2368,6 +2520,7 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
             "tab": tab, "pestanas": self._pestanas(),
             "horarios": HORARIOS_AGENDA, "dias_sugeridos": dias_sugeridos, "ocupados_json": json.dumps(ocupados),
             "es_kine": self.rol_requerido == Usuario.Rol.KINESIOLOGO,
+            # _get_socio ya comprobó el vínculo; evita repetirlo por cada archivo.
             "documentos": DocumentoPaciente.objects.filter(socio=socio).select_related("subido_por"),
             "tipos_documento": DocumentoPaciente.Tipo.choices, "errores_documentos": errores_documentos or [],
             "recs_sugeridas": self.RECS_KINE if self.rol_requerido == Usuario.Rol.KINESIOLOGO else self.RECS_NUTRI,
@@ -2377,8 +2530,14 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
         tab = request.GET.get("tab", "resumen")
         return tab if tab in dict(self._pestanas()) else "resumen"
 
+    def _get_socio(self, request, pk):
+        socios = Usuario.objects.filter(rol=Usuario.Rol.SOCIO)
+        if not _es_admin(request.user):
+            socios = _pacientes_del_profesional(request.user, self.rol_requerido)
+        return get_object_or_404(socios, pk=pk)
+
     def get(self, request, pk):
-        socio = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+        socio = self._get_socio(request, pk)
         return render(request, self.template_name, self._contexto(request, socio, self._tab(request)))
 
     def _volver(self, socio, tab):
@@ -2387,6 +2546,8 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
     MAX_DOCUMENTOS = 10
 
     def _subir_documentos(self, request, socio):
+        if not (_es_admin(request.user) or profesional_vinculado(request.user, socio.pk)):
+            raise Http404
         archivos = request.FILES.getlist("archivos")
         tipo = request.POST.get("tipo_documento")
         errores = []
@@ -2411,7 +2572,7 @@ class ClienteProfesionalDetailView(ProfesionalRequiredMixin, View):
         return self._volver(socio, "documentos")
 
     def post(self, request, pk):
-        socio = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+        socio = self._get_socio(request, pk)
 
         if request.POST.get("tipo_form") == "documentos":
             return self._subir_documentos(request, socio)
@@ -2466,7 +2627,7 @@ class DetalleClienteKinesiologoView(ClienteProfesionalDetailView):
     panel_url_name = "panel_kinesiologo"
 
 
-class RegistrarSesionKineView(KinesiologoRequiredMixin, View):
+class RegistrarSesionKineView(AgendaSeguraMixin, KinesiologoRequiredMixin, View):
     """El kinesiólogo registra una sesión con dolor, notas, técnicas y mediciones.
     Si el paciente asistió, se descuenta 1 sesión de su pack con este kinesiólogo."""
 
@@ -2479,13 +2640,13 @@ class RegistrarSesionKineView(KinesiologoRequiredMixin, View):
         return {"socio": socio, "form": form, "ultima": ultima, "saldo": saldo, "numero": numero}
 
     def get(self, request, pk):
-        socio = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+        socio = get_object_or_404(_pacientes_del_profesional(request.user, Usuario.Rol.KINESIOLOGO), pk=pk)
         ultima = SesionKinesiologia.objects.filter(cliente=socio, kinesiologo=request.user, asistio=True).first()
         form = SesionKinesiologiaForm(mediciones_previas=ultima.mediciones if ultima else [], initial={"asistio": True})
         return render(request, self.template_name, self._contexto(request, socio, form))
 
     def post(self, request, pk):
-        socio = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+        socio = get_object_or_404(_pacientes_del_profesional(request.user, Usuario.Rol.KINESIOLOGO), pk=pk)
         form = SesionKinesiologiaForm(request.POST)
         if not form.is_valid():
             return render(request, self.template_name, self._contexto(request, socio, form))
@@ -2525,7 +2686,7 @@ class EvolucionKineView(KinesiologoRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        socio = get_object_or_404(Usuario, pk=self.kwargs["pk"], rol=Usuario.Rol.SOCIO)
+        socio = get_object_or_404(_pacientes_del_profesional(self.request.user, Usuario.Rol.KINESIOLOGO), pk=self.kwargs["pk"])
         todas = list(
             SesionKinesiologia.objects.filter(cliente=socio, kinesiologo=self.request.user).order_by("fecha", "id")
         )
@@ -2605,8 +2766,6 @@ class AdminRestablecerContrasenaView(AdminRequiredMixin, View):
     """El administrador genera una contraseña nueva para un socio o profesional que no
     puede recuperarla por correo. Se muestra una sola vez."""
 
-    permite_coach = True
-
     def post(self, request, pk):
         usuario = get_object_or_404(Usuario, pk=pk)
         if _es_coach(request.user) and usuario.rol != Usuario.Rol.SOCIO:
@@ -2635,7 +2794,7 @@ class PersonalListView(AdminRequiredMixin, ListView):
 
     def get_queryset(self):
         return Usuario.objects.filter(
-            rol__in=[Usuario.Rol.COACH, Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA]
+            rol__in=[Usuario.Rol.COACH, Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA, Usuario.Rol.RECEPCIONISTA]
         ).order_by("rol", "nombre")
 
 
@@ -2811,8 +2970,8 @@ class ConfiguracionSitioUpdateView(AdminRequiredMixin, UpdateView):
         return super().form_valid(form)
 
 
-class AgendaProfesionalView(ProfesionalRequiredMixin, View):
-    """Agenda semanal (lunes a sábado) del kinesiólogo o la nutricionista: citas con
+class AgendaProfesionalView(AgendaSeguraMixin, ProfesionalRequiredMixin, View):
+    """Agenda semanal (lunes a domingo) del kinesiólogo o la nutricionista: citas con
     pacientes, horas bloqueadas y horas libres. Desde aquí se agenda, se bloquea una
     hora y se marca si el paciente vino, no vino o canceló."""
 
@@ -2843,7 +3002,7 @@ class AgendaProfesionalView(ProfesionalRequiredMixin, View):
         hoy = timezone.localdate()
         ahora = timezone.localtime().time()
         lunes = self._lunes(request)
-        dias = [lunes + timedelta(days=i) for i in range(6)]
+        dias = [lunes + timedelta(days=i) for i in range(7)]
         try:
             dia_activo = date.fromisoformat(request.GET.get("dia", ""))
         except ValueError:
@@ -2856,11 +3015,15 @@ class AgendaProfesionalView(ProfesionalRequiredMixin, View):
             Cita.objects.filter(profesional=profesional, fecha__gte=dias[0], fecha__lte=dias[-1])
             .exclude(estado=Cita.Estado.CANCELADA).select_related("socio")
         ) if profesional else []
+        from .reservas import horarios_disponibles
+        disponibles = {d: {slot['hora'] for slot in horarios_disponibles(profesional, d)} for d in dias} if profesional else {}
+        horarios = sorted(set(HORARIOS_AGENDA) | {c.hora.strftime('%H:%M') for c in citas if c.hora}
+                          | set().union(*disponibles.values()))
 
         por_celda, extras = {}, {}
         for c in citas:
-            clave = c.hora.strftime("%H:00") if c.hora else None
-            if clave in HORARIOS_AGENDA:
+            clave = c.hora.strftime("%H:%M") if c.hora else None
+            if clave in horarios:
                 por_celda.setdefault((c.fecha, clave), []).append(c)
             else:
                 extras.setdefault(c.fecha, []).append(c)
@@ -2868,24 +3031,26 @@ class AgendaProfesionalView(ProfesionalRequiredMixin, View):
         columnas = []
         for d in dias:
             celdas = []
-            for h in HORARIOS_AGENDA:
+            for h in horarios:
                 hora_celda = datetime.strptime(h, "%H:%M").time()
                 items = por_celda.get((d, h), [])
-                pasada = d < hoy or (d == hoy and hora_celda.hour < ahora.hour)
-                celdas.append({"hora": h, "citas": items, "pasada": pasada})
+                pasada = d < hoy or (d == hoy and hora_celda <= ahora)
+                celdas.append({"hora": h, "citas": items, "pasada": pasada, "disponible": h in disponibles.get(d, set())})
             del_dia = [c for c in citas if c.fecha == d and not c.es_bloqueo]
             columnas.append({
                 "fecha": d, "celdas": celdas, "extras": extras.get(d, []), "es_hoy": d == hoy,
                 "activo": d == dia_activo, "total": len(del_dia),
-                "pendientes": sum(1 for c in del_dia if c.estado == Cita.Estado.AGENDADA),
+                "pendientes": sum(1 for c in del_dia if c.estado in (Cita.Estado.AGENDADA, Cita.Estado.PENDIENTE)),
             })
 
         semana_citas = [c for c in citas if not c.es_bloqueo]
         es_dueno = profesional is not None and profesional == request.user
         return render(request, self.template_name, {
             "profesional": profesional, "es_dueno": es_dueno,
+            "solicitudes": Cita.objects.filter(profesional=profesional, estado=Cita.Estado.PENDIENTE).select_related("socio"),
             "profesionales": [] if es_dueno else Usuario.objects.filter(rol=self.rol_requerido, activo=True).order_by("nombre"),
-            "columnas": columnas, "horarios": HORARIOS_AGENDA, "hoy": hoy, "lunes": lunes,
+            "columnas": columnas, "horarios": horarios, "hoy": hoy, "lunes": lunes,
+            "historial_agenda": Cita.objects.filter(profesional=profesional).select_related("socio").order_by("-fecha", "-hora")[:30],
             "semana_anterior": self._url(lunes - timedelta(days=7)),
             "semana_siguiente": self._url(lunes + timedelta(days=7)),
             "semana_actual": self._url(hoy - timedelta(days=hoy.weekday()), hoy),
@@ -2896,7 +3061,7 @@ class AgendaProfesionalView(ProfesionalRequiredMixin, View):
                 "citas": len(semana_citas),
                 "atendidas": sum(1 for c in semana_citas if c.estado == Cita.Estado.ATENDIDA),
                 "no_asistio": sum(1 for c in semana_citas if c.estado == Cita.Estado.NO_ASISTIO),
-                "libres": sum(1 for col in columnas for c in col["celdas"] if not c["citas"] and not c["pasada"]),
+                "libres": sum(1 for col in columnas for c in col["celdas"] if c["disponible"]),
             },
         })
 
@@ -2959,13 +3124,12 @@ class AgendaNutricionistaView(AgendaProfesionalView):
 
 
 def _puede_ver_documento(usuario, documento):
-    """Los documentos clínicos los ven los profesionales de salud, el admin y el propio paciente."""
     if not usuario.is_authenticated:
         return False
-    return (
-        usuario.rol in (Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA, Usuario.Rol.ADMIN)
-        or usuario.is_staff or usuario.pk == documento.socio_id
-    )
+    return (usuario.pk == documento.socio_id
+            or (usuario.rol in (Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA)
+                and (documento.subido_por_id == usuario.pk
+                     or profesional_vinculado(usuario, documento.socio_id))))
 
 
 class DocumentoVerView(LoginRequiredMixin, View):
@@ -2987,7 +3151,7 @@ class DocumentoVerView(LoginRequiredMixin, View):
             filename=f"{documento.nombre}.{documento.extension}",
             content_type=self.TIPOS.get(documento.extension, "application/octet-stream"),
         )
-        respuesta["Cache-Control"] = "private, max-age=3600"
+        respuesta["Cache-Control"] = "private, no-store"
         respuesta["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'"
         return respuesta
 
@@ -2999,8 +3163,8 @@ class DocumentoEliminarView(LoginRequiredMixin, View):
 
     def post(self, request, pk):
         documento = get_object_or_404(DocumentoPaciente, pk=pk)
-        es_admin = request.user.rol == Usuario.Rol.ADMIN or request.user.is_staff
-        if not (es_admin or documento.subido_por_id == request.user.pk):
+        es_admin = _es_admin(request.user)
+        if documento.subido_por_id != request.user.pk:
             raise Http404
         socio_id = documento.socio_id
         documento.archivo.delete(save=False)
@@ -3077,7 +3241,7 @@ def _graficos_progreso(evaluaciones):
     return graficos
 
 
-class SocioEvaluacionView(AdminRequiredMixin, TemplateView):
+class SocioEvaluacionView(EntrenadorRequiredMixin, TemplateView):
     """La hoja de evaluación del socio: anamnesis arriba y la tabla de mediciones con su progreso."""
 
     permite_coach = True
@@ -3085,7 +3249,7 @@ class SocioEvaluacionView(AdminRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        socio = get_object_or_404(Usuario, pk=self.kwargs["pk"], rol=Usuario.Rol.SOCIO)
+        socio = get_object_or_404(socios_del_operador(self.request.user), pk=self.kwargs["pk"])
         evaluaciones, filas = _tabla_progreso(EvaluacionFisica.objects.filter(usuario=socio).select_related("profesional"))
         context.update({
             "socio": socio, "anamnesis": Anamnesis.objects.filter(socio=socio).first(),
@@ -3095,12 +3259,12 @@ class SocioEvaluacionView(AdminRequiredMixin, TemplateView):
         return context
 
 
-class AnamnesisUpdateView(AdminRequiredMixin, View):
+class AnamnesisUpdateView(EntrenadorRequiredMixin, View):
     permite_coach = True
     template_name = "socios/anamnesis_form.html"
 
     def _socio(self, pk):
-        return get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO)
+        return get_object_or_404(socios_del_operador(self.request.user), pk=pk)
 
     def get(self, request, pk):
         socio = self._socio(pk)
@@ -3120,7 +3284,7 @@ class AnamnesisUpdateView(AdminRequiredMixin, View):
         return render(request, self.template_name, {"socio": socio, "form": form})
 
 
-class EvaluacionFisicaFormView(AdminRequiredMixin, View):
+class EvaluacionFisicaFormView(EntrenadorRequiredMixin, View):
     """Registra o corrige una medición. Al crear, la altura viene de la última medición."""
 
     permite_coach = True
@@ -3128,9 +3292,9 @@ class EvaluacionFisicaFormView(AdminRequiredMixin, View):
 
     def _objetos(self, pk=None, evaluacion_pk=None):
         if evaluacion_pk:
-            evaluacion = get_object_or_404(EvaluacionFisica, pk=evaluacion_pk, usuario__rol=Usuario.Rol.SOCIO)
+            evaluacion = get_object_or_404(EvaluacionFisica, pk=evaluacion_pk, usuario__in=socios_del_operador(self.request.user))
             return evaluacion.usuario, evaluacion
-        return get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.SOCIO), None
+        return get_object_or_404(socios_del_operador(self.request.user), pk=pk), None
 
     def _contexto(self, socio, evaluacion, form):
         anterior = EvaluacionFisica.objects.filter(usuario=socio).exclude(pk=getattr(evaluacion, "pk", None)).first()

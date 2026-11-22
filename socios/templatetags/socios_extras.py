@@ -15,6 +15,9 @@ ESTADO_COLORS = {
     "solicitado": "warning",
     "cancelada": "secondary",
     "cancelado": "secondary",
+    "rechazado": "danger",
+    "reembolso": "secondary",
+    "revision": "warning",
 }
 
 YOUTUBE_ID_RE = re.compile(r"(?:v=|youtu\.be/|embed/)([\w-]{11})")
@@ -73,9 +76,12 @@ def grupo_icon(grupo_muscular):
 @register.filter
 def duracion_legible(delta):
     """Formats a timedelta as '1h 12min' or '45 min'."""
-    if delta is None:
+    if not hasattr(delta, "total_seconds"):
         return "—"
-    total_minutos = int(delta.total_seconds() // 60)
+    segundos = max(0, int(delta.total_seconds()))
+    if segundos < 60:
+        return f"{max(1, segundos)} s" if delta.total_seconds() > 0 else "Sin tiempo registrado"
+    total_minutos = segundos // 60
     horas, minutos = divmod(total_minutos, 60)
     if horas:
         return f"{horas}h {minutos}min"

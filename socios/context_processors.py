@@ -1,4 +1,6 @@
-from .models import ConfiguracionSitio, Membresia, Pago, PagoServicioKine, Usuario
+from .membresias import estado_acceso
+from .models import ConfiguracionSitio, Pago, PagoServicioKine, Usuario
+from .permisos import es_admin, es_coach, es_recepcion
 
 
 def configuracion_sitio(request):
@@ -13,9 +15,9 @@ def acceso_socio(request):
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated or user.rol != Usuario.Rol.SOCIO:
         return {}
-    tiene_membresia_activa = Membresia.objects.filter(usuario=user, estado=Membresia.Estado.ACTIVA).exists()
-    ha_pagado = Pago.objects.filter(membresia__usuario=user, estado=Pago.Estado.PAGADO).exists()
-    return {"puede_acceder_socio": tiene_membresia_activa and ha_pagado}
+    estado = getattr(request, "estado_acceso_socio", None) or estado_acceso(user)
+    request.estado_acceso_socio = estado
+    return {"puede_acceder_socio": estado.permitido, "estado_acceso_socio": estado}
 
 
 def pendientes_admin(request):
@@ -25,10 +27,12 @@ def pendientes_admin(request):
     user = getattr(request, "user", None)
     if not user or not user.is_authenticated:
         return {}
+    permisos = {"es_admin": es_admin(user), "es_coach": es_coach(user), "es_recepcion": es_recepcion(user),
+        "puede_cobrar": es_admin(user) or (es_recepcion(user) and user.puede_registrar_cobros)}
     if user.rol == Usuario.Rol.KINESIOLOGO:
-        return {"pagos_kine_pendientes_nav": PagoServicioKine.objects.filter(
+        return {**permisos, "pagos_kine_pendientes_nav": PagoServicioKine.objects.filter(
             kinesiologo=user, estado=PagoServicioKine.Estado.PENDIENTE
         ).count()}
-    if user.rol == Usuario.Rol.ADMIN or user.is_staff:
-        return {"ver_finanzas": True, "pagos_pendientes_nav": Pago.objects.filter(estado=Pago.Estado.PENDIENTE).count()}
-    return {}
+    if es_admin(user):
+        return {**permisos, "ver_finanzas": True, "pagos_pendientes_nav": Pago.objects.filter(estado=Pago.Estado.PENDIENTE).count()}
+    return permisos

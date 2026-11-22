@@ -1,0 +1,234 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Tu cuenta{% endblock %} · SAIYAGYM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'socios/premium.css' %}">
+  <link rel="stylesheet" href="{% static 'socios/public.css' %}">
+  <style>
+    /* ── Accesibilidad: visually-hidden mantiene el nodo en el árbol de accesibilidad ── */
+    .visually-hidden:where(:not(:focus-within,:active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    /* ── Validación interactiva: :user-invalid solo aparece tras interacción ── */
+    .auth-card input:user-invalid,
+    .auth-card select:user-invalid,
+    .auth-card textarea:user-invalid {
+      border-color: #f87171 !important;
+      background-color: rgba(248, 113, 113, .07) !important;
+    }
+    /* Fallback para navegadores sin :user-invalid */
+    .auth-card .user-invalid-fb {
+      border-color: #f87171 !important;
+      background-color: rgba(248, 113, 113, .07) !important;
+    }
+
+    .auth-card input:user-valid:not([type="checkbox"]) {
+      border-color: #4ade80 !important;
+    }
+
+    /* ── Mensajes de error de campo (ocultos hasta :user-invalid) ── */
+    .field-error {
+      display: none;
+      color: #f87171;
+      font-size: .82rem;
+      margin-top: .35rem;
+    }
+    .auth-card input:user-invalid ~ .field-error,
+    .auth-card .user-invalid-fb ~ .field-error {
+      display: block;
+    }
+
+    /* ── Toggle mostrar/ocultar contraseña ── */
+    .pw-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pw-wrapper input {
+      padding-inline-end: 2.8rem !important;
+      flex: 1;
+    }
+    .pw-toggle {
+      position: absolute;
+      inset-inline-end: .6rem;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--muted, #a1a1aa);
+      padding: .3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      line-height: 1;
+    }
+    .pw-toggle:focus-visible {
+      outline: 2px solid var(--primary, #c2410c);
+      outline-offset: 2px;
+    }
+    .pw-toggle svg { width: 20px; height: 20px; pointer-events: none; }
+    .pw-toggle .icon-eye-off { display: none; }
+    .pw-toggle[aria-pressed="true"] .icon-eye { display: none; }
+    .pw-toggle[aria-pressed="true"] .icon-eye-off { display: block; }
+
+    /* ── Indicador de pasos del registro ── */
+    .auth-steps li[aria-current="step"] {
+      border-color: var(--primary, #c2410c);
+      color: var(--text, #fafafa);
+      font-weight: 600;
+    }
+
+    /* ── Reglas de contraseña ── */
+    .pw-rules {
+      list-style: none;
+      padding: 0;
+      margin: .35rem 0 .75rem;
+      font-size: .82rem;
+      color: var(--muted, #a1a1aa);
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem .9rem;
+    }
+    .pw-rules li::before { content: "· "; }
+    .auth-field:has(input:user-invalid) .pw-rules { color: #f87171; font-weight: 600; }
+    .auth-field:has(input:user-valid) .pw-rules { visibility: hidden; }
+
+    /* ── Live region accesible (ARIA) ── */
+    #auth-live { display: none; }
+  </style>
+</head>
+<body>
+  <div aria-live="polite" aria-atomic="true" id="auth-live" class="visually-hidden"></div>
+
+  <main class="auth-layout">
+    <aside class="auth-story">
+      <a href="{% url 'inicio' %}" class="wordmark">
+        <span class="brand-flash" aria-hidden="true">ϟ</span>
+        {{ config_sitio.nombre_gimnasio|default:'SAIYAGYM' }}
+      </a>
+      <div>
+        <p class="eyebrow">Tu próxima versión empieza aquí</p>
+        <h1>DA EL PASO.<br><span class="accent-text">SIGUE CRECIENDO.</span></h1>
+        <p>Tu rutina, tu progreso y tu equipo. Todo lo que necesitas para darle continuidad a tu esfuerzo.</p>
+      </div>
+      <small>FUERZA · DISCIPLINA · PROGRESO</small>
+    </aside>
+
+    <section class="auth-content">
+      <div class="auth-card">
+        {% for message in messages %}
+          <p class="auth-error" role="alert">{{ message }}</p>
+        {% endfor %}
+        {% block content %}{% endblock %}
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* ── Show/Hide contraseña ── */
+    document.querySelectorAll('.pw-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = btn.closest('.pw-wrapper').querySelector('input');
+        const shown = btn.getAttribute('aria-pressed') === 'true';
+        input.type = shown ? 'password' : 'text';
+        btn.setAttribute('aria-pressed', String(!shown));
+      });
+    });
+
+    /* ── Fallback :user-invalid + ARIA sync ── */
+    (() => {
+      if (CSS.supports('selector(:user-invalid)')) return; // navegadores modernos no necesitan esto
+
+      const dirty = new WeakMap();
+      const linkError = (el, shown) => {
+        const errorId = el.dataset.error;
+        if (!errorId) return;
+        const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== errorId);
+        if (shown) ids.push(errorId);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      };
+      const update = el => {
+        const invalid = !el.validity.valid;
+        el.classList.toggle('user-invalid-fb', invalid);
+        el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+        linkError(el, invalid);
+      };
+      document.addEventListener('blur', e => {
+        const el = e.target;
+        if (!el.checkValidity) return;
+        const state = dirty.get(el) || {};
+        state.blurred = true;
+        dirty.set(el, state);
+        if (state.interacted) update(el);
+      }, true);
+      document.addEventListener('input', e => {
+        const el = e.target;
+        if (!el.checkValidity) return;
+        const state = dirty.get(el) || {};
+        state.interacted = true;
+        dirty.set(el, state);
+        if (state.blurred) update(el);
+      });
+      document.addEventListener('invalid', e => {
+        const state = dirty.get(e.target) || {};
+        state.interacted = true; state.blurred = true;
+        dirty.set(e.target, state);
+        update(e.target);
+      }, true);
+    })();
+
+    /* ── Sync aria-invalid con :user-invalid en navegadores modernos ── */
+    (() => {
+      if (!CSS.supports('selector(:user-invalid)')) return;
+      const flagged = new WeakSet();
+      const linkError = (el, shown) => {
+        const errorId = el.dataset.error;
+        if (!errorId) return;
+        const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== errorId);
+        if (shown) ids.push(errorId);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      };
+      const sync = (el, announce = false) => {
+        if (!el.matches?.('input, select, textarea')) return;
+        const invalid = el.matches(':user-invalid');
+        if (invalid) {
+          el.setAttribute('aria-invalid', 'true');
+          linkError(el, true);
+          flagged.add(el);
+          if (announce) {
+            const errEl = document.getElementById(el.dataset.error);
+            if (errEl) {
+              const live = document.getElementById('auth-live');
+              if (live) { live.textContent = ''; setTimeout(() => { live.textContent = errEl.textContent.trim(); }, 400); }
+            }
+          }
+        } else if (flagged.has(el) || el.getAttribute('aria-invalid') !== 'true') {
+          el.setAttribute('aria-invalid', 'false');
+          linkError(el, false);
+          flagged.delete(el);
+        }
+      };
+      document.querySelectorAll('input, select, textarea').forEach(el => sync(el));
+      document.addEventListener('blur', e => sync(e.target, true), true);
+      document.addEventListener('input', e => { if (e.target.hasAttribute('aria-invalid')) sync(e.target); });
+      document.addEventListener('invalid', e => sync(e.target), true);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Control de acceso · SaiyaGym{% endblock %}
+{% block content %}
+<p class="eyebrow">Recepción / Control de acceso</p>
+{% if ultimo_ingreso %}<section class="access-result" role="status"><i class="bi bi-check-circle"></i><div><p class="eyebrow">Acceso autorizado</p><h2>{{ ultimo_ingreso.usuario.nombre }} {{ ultimo_ingreso.usuario.apellido }}</h2><p class="mb-0">{{ ultimo_ingreso.membresia.plan.nombre }} · Membresía vigente · {{ ultimo_ingreso.hora|date:'d/m/Y H:i' }}</p></div></section>{% endif %}
+<div class="page-header"><div><h1>Ingreso al gimnasio</h1><p class="text-muted">Recepción · {{ total_hoy }} socios registrados hoy</p></div></div>
+<div class="access-grid">
+    <section class="card p-4" aria-labelledby="ingreso-titulo">
+        <h2 id="ingreso-titulo" class="h4">Registrar asistencia</h2>
+        <p class="text-muted">Comprueba la membresía y sus pagos antes de registrar el ingreso.</p>
+        <div class="camera-box mb-3"><button type="button" class="btn btn-outline-primary" id="scanStart"><i class="bi bi-camera me-2"></i>Escanear con cámara</button><button type="button" class="btn btn-outline-secondary" id="scanStop" hidden>Cerrar cámara</button><p id="scanStatus" class="small text-muted mt-2" role="status">También puedes utilizar un lector QR o escribir el identificador.</p><video id="scanVideo" playsinline muted hidden></video></div>
+        <form method="post">{% csrf_token %}
+            <label for="{{ form.codigo.id_for_label }}" class="form-label">{{ form.codigo.label }}</label>
+            {{ form.codigo }}
+            {% for error in form.codigo.errors %}<p class="text-danger mt-2" role="alert">{{ error }}</p>{% endfor %}
+            <button class="btn btn-primary w-100 mt-3" type="submit">Comprobar y registrar ingreso</button>
+        </form>
+        <p class="small text-muted mt-3 mb-0">Se cuenta una asistencia por socio y día. Repetir el registro no la duplica.</p>
+    </section>
+    <section class="card p-4" aria-labelledby="renovar-titulo">
+        <h2 id="renovar-titulo" class="h4">Renovaciones de esta semana</h2>
+        <ul class="list-group list-group-flush">
+        {% for membresia in por_vencer %}
+            <li class="list-group-item d-flex justify-content-between gap-3">
+                <a href="{% url 'socio_detail' membresia.usuario_id %}">{{ membresia.usuario.nombre }} {{ membresia.usuario.apellido }}</a>
+                <span>{{ membresia.fecha_fin|date:"d/m" }}</span>
+            </li>
+        {% empty %}<li class="list-group-item text-muted">No hay vencimientos en los próximos 7 días.</li>{% endfor %}
+        </ul>
+    </section>
+</div>
+<section class="card p-4 mt-4" aria-labelledby="hoy-titulo">
+    <h2 id="hoy-titulo" class="h4">Ingresos de hoy</h2>
+    <div class="table-responsive"><table class="table table-cards align-middle mb-0">
+        <thead><tr><th>Socio</th><th>Hora</th><th>Registrado por</th></tr></thead>
+        <tbody>{% for ingreso in ingresos %}<tr><td>{{ ingreso.usuario.nombre }} {{ ingreso.usuario.apellido }}</td><td>{{ ingreso.hora|date:"H:i" }}</td><td>{{ ingreso.registrada_por.nombre }}</td></tr>
+        {% empty %}<tr><td colspan="3">Todavía no hay ingresos. Registra al primer socio con su código o RUT.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if total_hoy > 100 %}<p class="text-muted small mt-3">Se muestran los últimos 100 ingresos de hoy.</p>{% endif %}
+</section>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'socios/vendor/jsQR.js' %}"></script><script src="{% static 'socios/lector-qr.js' %}"></script>{% endblock %}

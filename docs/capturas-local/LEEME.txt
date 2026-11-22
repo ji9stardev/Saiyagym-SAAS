@@ -1,0 +1,36 @@
+SAIYAGYM - CAPTURAS DE FUNCIONAMIENTO EN LOCAL
+20 de noviembre de 2026 (America/Santiago)
+
+Abre index.html para recorrer la galería. Cada imagen se puede abrir o
+descargar en su resolución original. Los archivos PNG son capturas reales
+de Microsoft Edge ejecutando Django en http://127.0.0.1:8765.
+
+Se utilizó una base PostgreSQL independiente con datos ficticios.
+Las personas, importes, productos y citas pertenecen a esa demostración.
+La base de trabajo original conserva sus migraciones pendientes 0031/0032.
+No se modificaron los archivos de la aplicación ni el archivo .env.
+
+CONTENIDO
+01-03: portada, acceso y formulario de registro.
+04-06: panel administrativo, socios y pagos.
+07-08: asistencia registrada y rechazo del ingreso por deuda.
+09-15: cuenta, rutina, entrenamiento, descanso, guardado e historiales.
+16-17: tienda y servicios.
+18-20: kinesiología, agenda y nutrición.
+21-22: acceso y cuenta del socio en móvil (390 px).
+
+VERIFICACIÓN
+Se inició sesión mediante el formulario con cuatro roles/cuentas de demo.
+Se buscó un socio, se registró una asistencia y se rechazó un ingreso con deuda.
+Se completaron y guardaron 12 series con RPE 7 desde la interfaz.
+Se verificó la persistencia de esos resultados en PostgreSQL.
+El entrenamiento automatizado dura menos de un minuto: la interfaz muestra 0 min.
+No se realizaron cobros ni envíos de correo.
+verificacion.json contiene rutas, tamaños, errores del navegador y comprobaciones.
+
+ENTORNO LOCAL PARA VOLVER A ABRIR LA DEMO
+Desde la carpeta del proyecto:
+  .\venv\Scripts\python.exe privado/capturas-local/demo.py --serve
+Los datos de acceso de demostración están en privado/capturas-local/demo.json.
+Esa carpeta es privada, está ignorada por Git y no se incluye en el ZIP.
+La galería y las imágenes se pueden consultar sin iniciar el servidor.

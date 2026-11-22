@@ -1,6 +1,32 @@
 /* Componentes compartidos por las tres plantillas base (admin, socio y profesional).
    Usan los tokens de color definidos en cada base (--surface, --primary, etc.). */
 
+/* Jerarquía y navegación consistentes, también con teclado y en pantallas pequeñas. */
+.skip-link { position: fixed; top: .75rem; left: 1rem; z-index: 2000; padding: .75rem 1rem; border-radius: 10px; background: var(--primary); color: var(--on-primary); transform: translateY(-180%); }
+.skip-link:focus { transform: none; color: var(--on-primary); }
+:where(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+main { overflow-wrap: anywhere; }
+main .page-header { flex-wrap: wrap; gap: 1rem; }
+main :is(.home-grid, .pro-grid, .dash-grid, .grid2) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+main :is(.stats, .kpis, .kpi-grid) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+main :is(.panel-head, .dash-panel-head) { flex-wrap: wrap; }
+main :is(.panel, .dash-panel, .kpi, .stat) { min-width: 0; }
+#mis-pagos { scroll-margin-top: 5rem; }
+.navigation-progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 2000; background: var(--primary); transform-origin: left; animation: navigation-progress 8s ease-out forwards; }
+@keyframes navigation-progress { from { transform: scaleX(.1); } to { transform: scaleX(.95); } }
+@media (max-width: 991.98px) {
+    .topbar { position: sticky; top: 0; z-index: 1020; gap: .75rem; }
+    .topbar > a { min-width: 0; }
+    .topbar .brand { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .topbar > .d-flex { flex-shrink: 0; }
+    .offcanvas .nav-link { display: flex; align-items: center; gap: .75rem; min-height: 46px; border-radius: 10px; color: var(--text-2); }
+    .offcanvas .nav-link.active { background: var(--primary-soft); color: var(--text); font-weight: 600; }
+    .sidebar-user .btn-icon { min-width: 44px; min-height: 44px; }
+    main .btn { min-height: 44px; display: inline-flex; justify-content: center; align-items: center; }
+    main :is(.panel, .dash-panel) { padding: 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .navigation-progress { animation: none; } }
+
 /* ---------- Tablas que en el celular se vuelven tarjetas ----------
    Uso: <table class="table table-cards">. ui.js copia el texto de cada <th> al
    data-label de sus celdas; la primera columna hace de título de la tarjeta y una

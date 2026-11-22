@@ -3,11 +3,33 @@
 {% block content %}
 <h1>Recuperar contraseña</h1>
 <p class="lead">Escribe el correo que tienes registrado y te enviaremos un enlace para crear una contraseña nueva.</p>
+
 <form method="post" novalidate>
   {% csrf_token %}
-  {% include "registration/_campo_auth.html" with campo=form.email %}
+  <div class="field">
+    <label for="{{ form.email.id_for_label }}">Correo electrónico</label>
+    <span id="email-hint" class="help">Formato: nombre@ejemplo.com</span>
+    <input
+      type="email"
+      id="{{ form.email.id_for_label }}"
+      name="{{ form.email.html_name }}"
+      value="{{ form.email.value|default:'' }}"
+      autocomplete="email"
+      enterkeyhint="done"
+      aria-describedby="email-hint"
+      data-error="email-error"
+      aria-invalid="false"
+      required
+      autofocus
+    >
+    <div id="email-error" class="field-error" role="alert">
+      <span role="img" aria-label="Error">⚠</span>
+      {% for e in form.email.errors %}{{ e }}{% empty %}Ingresa un correo válido.{% endfor %}
+    </div>
+  </div>
   <button type="submit" class="btn">Enviar enlace</button>
 </form>
+
 <div class="foot">
   ¿No tienes correo registrado?
   {% if config_sitio.whatsapp %}

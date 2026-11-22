@@ -1,6 +1,12 @@
 <div class="field">
   <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+  {% if campo.help_text %}
+    <div class="help" id="{{ campo.id_for_label }}-help">{{ campo.help_text|safe }}</div>
+  {% endif %}
   {{ campo }}
-  {% if campo.help_text %}<div class="help">{{ campo.help_text|safe }}</div>{% endif %}
-  {% for e in campo.errors %}<div class="error">{{ e }}</div>{% endfor %}
+  {% for e in campo.errors %}
+    <div class="field-error" role="alert" style="display:block" id="{{ campo.id_for_label }}-error">
+      <span role="img" aria-label="Error">⚠</span> {{ e }}
+    </div>
+  {% endfor %}
 </div>

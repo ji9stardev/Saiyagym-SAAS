@@ -2,8 +2,34 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views
+from .archivos import ComprobanteVerView
+from .conciliacion import ConciliacionListView, ConciliarCobroView
+from .operacion import ControlAccesoView, MisAsistenciasView
+from .plataforma import (MiPaseView, RecepcionView, SocioOperativoView, CobroRecepcionView,
+    AgendaOperativaView, PanelEntrenadorView, PersonalUpdateView, ReportesView, AuditoriaView, ObjetivoView)
+from .reservas import ReservasView, DisponibilidadView, GestionCitaView
+from django.views.generic import TemplateView
 
 urlpatterns = [
+    path("pagos/conciliacion/", ConciliacionListView.as_view(), name="conciliacion"),
+    path("pagos/conciliacion/<str:tipo>/<int:pk>/", ConciliarCobroView.as_view(), name="conciliar_cobro"),
+    path("recepcion/", RecepcionView.as_view(), name="recepcion"),
+    path("recepcion/socios/<int:pk>/", SocioOperativoView.as_view(), name="socio_operativo"),
+    path("recepcion/cobros/<int:pk>/", CobroRecepcionView.as_view(), name="cobro_recepcion"),
+    path("agenda-operativa/", AgendaOperativaView.as_view(), name="agenda_operativa"),
+    path("panel-entrenador/", PanelEntrenadorView.as_view(), name="panel_entrenador"),
+    path("mi-pase/", MiPaseView.as_view(), name="mi_pase"),
+    path("mi-objetivo/", ObjetivoView.as_view(), name="mi_objetivo"),
+    path("mis-reservas/", ReservasView.as_view(), name="mis_reservas"),
+    path("mi-disponibilidad/", DisponibilidadView.as_view(), name="disponibilidad"),
+    path("citas/<int:pk>/gestionar/", GestionCitaView.as_view(), name="gestionar_cita"),
+    path("personal/<int:pk>/editar/", PersonalUpdateView.as_view(), name="personal_update"),
+    path("reportes/", ReportesView.as_view(), name="reportes"),
+    path("auditoria/", AuditoriaView.as_view(), name="auditoria"),
+    path("condiciones/", TemplateView.as_view(template_name="registration/condiciones.html"), name="condiciones"),
+    path("acceso/", ControlAccesoView.as_view(), name="control_acceso"),
+    path("mis-asistencias/", MisAsistenciasView.as_view(), name="mis_asistencias"),
+    path("comprobantes/<str:tipo>/<int:pk>/", ComprobanteVerView.as_view(), name="comprobante_ver"),
     path("", views.InicioView.as_view(), name="inicio"),
     path("panel/", views.DashboardView.as_view(), name="dashboard"),
     path("login/", views.GimnasioLoginView.as_view(), name="login"),

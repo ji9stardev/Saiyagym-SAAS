@@ -10,6 +10,7 @@
 </a>
 <ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del socio">
     <li class="nav-section-label pt-2">Mi entrenamiento</li>
+    <li class="nav-item"><a class="nav-link {% if url_name == 'mis_asistencias' %}active{% endif %}" href="{% url 'mis_asistencias' %}"><i class="bi bi-calendar-check"></i>Mis asistencias</a></li>
     <li class="nav-item">
         <a class="nav-link {% if url_name == 'mi_cuenta' %}active{% endif %}" href="{% url 'mi_cuenta' %}" {% if url_name == 'mi_cuenta' %}aria-current="page"{% endif %}>
             <i class="bi bi-house-door"></i>Inicio
@@ -40,6 +41,7 @@
     {% endif %}
 
     <li class="nav-section-label">Servicios</li>
+    <li><a class="nav-link" href="{% url 'mis_reservas' %}"><i class="bi bi-calendar2-week"></i>Mis reservas</a></li>
     {% if user.rol == 'socio' and not puede_acceder_socio %}
         <li class="nav-item">
             <a class="nav-link nav-link-locked" href="{% url 'servicios' %}" title="Paga tu plan para desbloquear esta sección">
@@ -64,13 +66,16 @@
         </a>
     </li>
 
+    <li class="nav-section-label">Cuenta</li>
+    <li class="nav-item">
+        <a class="nav-link" href="{% url 'mi_cuenta' %}#mis-pagos"><i class="bi bi-credit-card"></i>Mis pagos</a>
+    </li>
     {% if user.rol == 'socio' %}
-        <li class="nav-section-label">Cuenta</li>
-        <li class="nav-item">
-            <button type="button" class="nav-link w-100 border-0 bg-transparent text-start" data-bs-toggle="modal" data-bs-target="#qrModal">
-                <i class="bi bi-qr-code"></i>Mi pase QR
-            </button>
-        </li>
+    <li class="nav-item d-none {% if url_name != 'mi_cuenta' %}d-lg-block{% endif %}">
+        <button type="button" class="nav-link w-100 border-0 bg-transparent text-start" data-bs-toggle="modal" data-bs-target="#qrModal">
+            <i class="bi bi-qr-code"></i>Mi pase QR
+        </button>
+    </li>
     {% endif %}
 </ul>
 <div class="mt-4 d-flex flex-column gap-2">

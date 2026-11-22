@@ -1,55 +1,210 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Cuenta{% endblock %} - {{ config_sitio.nombre_gimnasio|default:"SAIYAGYM" }}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{
-  --bg:#08080a;--surface:#121216;--primary:#ff5e00;--primary-dark:#ff7a2e;--on-primary:#0b0b0d;
-  --text:#ffffff;--muted:#a1a1aa;--border:rgba(255,255,255,.08);--input-bg:#18181d;--input-border:rgba(255,255,255,.14);
-  --danger:#f87171;--success:#4ade80;
-  --font-head:'Oswald',sans-serif;--font-body:'Inter',sans-serif;
-}
-*,*::before,*::after{box-sizing:border-box;}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem 1rem;
-  background:radial-gradient(circle at 15% 15%,rgba(255,94,0,.16),transparent 45%),var(--bg);
-  color:var(--text);font-family:var(--font-body);line-height:1.5;}
-a{color:var(--primary-dark);text-decoration:none;}
-a:hover{color:#ffa066;}
-.card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:2rem;}
-.brand{display:flex;align-items:center;gap:.6rem;font-family:var(--font-head);font-weight:700;font-size:1.15rem;letter-spacing:.04em;text-transform:uppercase;color:#fff;margin-bottom:1.5rem;}
-.brand-mark{width:38px;height:38px;border-radius:10px;background:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-h1{font-family:var(--font-head);text-transform:uppercase;letter-spacing:.02em;font-size:1.6rem;margin:0 0 .4rem;}
-p.lead{color:var(--muted);font-size:.92rem;margin:0 0 1.4rem;}
-.field{margin-bottom:1rem;}
-label{display:block;font-size:.85rem;font-weight:600;margin-bottom:.35rem;color:#e4e4e7;}
-input[type=email],input[type=password],input[type=text]{width:100%;min-height:46px;padding:0 .9rem;border-radius:10px;border:1px solid var(--input-border);
-  background:var(--input-bg);color:var(--text);font:inherit;font-size:.95rem;}
-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(255,94,0,.18);}
-.help{font-size:.78rem;color:var(--muted);margin-top:.35rem;}
-.help ul{margin:.2rem 0 0;padding-left:1.1rem;}
-.error{font-size:.82rem;color:var(--danger);margin-top:.35rem;}
-.alert{padding:.75rem .9rem;border-radius:12px;font-size:.88rem;margin-bottom:1rem;border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.08);color:#fecaca;}
-.alert.ok{border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.08);color:#bbf7d0;}
-.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border:0;border-radius:999px;background:var(--primary);
-  color:var(--on-primary);font:700 .95rem var(--font-body);cursor:pointer;margin-top:.5rem;transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color .15s ease;}
-.btn:hover{background:var(--primary-dark);color:var(--on-primary);}
-.btn:active{transform:scale(.97);}
-.btn.sec{background:transparent;border:1px solid rgba(255,255,255,.2);color:#fff;}
-.foot{margin-top:1.2rem;text-align:center;font-size:.88rem;color:var(--muted);}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Cuenta{% endblock %} - {{ config_sitio.nombre_gimnasio|default:"SAIYAGYM" }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="{% static 'socios/theme.css' %}" rel="stylesheet">
+  <link href="{% static 'socios/premium.css' %}" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #08080a; --surface: #121216; --primary: #c2410c; --primary-dark: #fdba74;
+      --on-primary: #ffffff; --text: #ffffff; --muted: #a1a1aa;
+      --border: rgba(255,255,255,.08); --input-bg: #18181d; --input-border: rgba(255,255,255,.18);
+      --danger: #f87171; --success: #4ade80;
+      --font-head: 'Oswald', sans-serif; --font-body: 'Inter', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+      padding: 1.5rem 1rem;
+      background: radial-gradient(circle at 15% 15%, rgba(194,65,12,.18), transparent 45%), var(--bg);
+      color: var(--text); font-family: var(--font-body); line-height: 1.5;
+    }
+    a { color: var(--primary-dark); text-decoration: none; }
+    a:hover { color: #ffa066; }
+
+    .card {
+      width: 100%; max-width: 440px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 2rem;
+    }
+    .brand {
+      display: flex; align-items: center; gap: .6rem;
+      font-family: var(--font-head); font-weight: 700; font-size: 1.15rem;
+      letter-spacing: .04em; text-transform: uppercase; color: #fff; margin-bottom: 1.5rem;
+    }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 10px; background: var(--primary);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    h1 { font-family: var(--font-head); text-transform: uppercase; letter-spacing: .02em; font-size: 1.6rem; margin: 0 0 .4rem; }
+    p.lead { color: var(--muted); font-size: .92rem; margin: 0 0 1.4rem; }
+
+    /* ── Campos ── */
+    .field { margin-bottom: 1.1rem; }
+    label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .35rem; color: #e4e4e7; }
+
+    input[type=email], input[type=password], input[type=text] {
+      width: 100%; min-height: 48px; padding: 0 .9rem;
+      border-radius: 10px; border: 1px solid var(--input-border);
+      background: var(--input-bg); color: var(--text);
+      font: inherit; font-size: max(1rem, 1em); /* evita zoom en iOS */
+    }
+    input:focus-visible {
+      outline: 3px solid var(--primary-dark); outline-offset: 2px; border-color: var(--primary);
+    }
+
+    /* Validación interactiva: solo tras interacción */
+    input:user-invalid { border-color: var(--danger) !important; background: rgba(248,113,113,.07) !important; }
+    input:user-valid:not([type=checkbox]) { border-color: var(--success); }
+    .user-invalid-fb { border-color: var(--danger) !important; background: rgba(248,113,113,.07) !important; }
+
+    .help { font-size: .78rem; color: var(--muted); margin-top: .35rem; }
+    .help ul { margin: .2rem 0 0; padding-left: 1.1rem; }
+
+    .field-error {
+      display: none; color: var(--danger); font-size: .82rem; margin-top: .35rem;
+    }
+    input:user-invalid ~ .field-error,
+    .user-invalid-fb ~ .field-error { display: block; }
+
+    .alert {
+      padding: .75rem .9rem; border-radius: 12px; font-size: .88rem; margin-bottom: 1rem;
+      border: 1px solid rgba(248,113,113,.35); background: rgba(248,113,113,.08); color: #fecaca;
+    }
+    .alert.ok { border-color: rgba(74,222,128,.35); background: rgba(74,222,128,.08); color: #bbf7d0; }
+
+    /* ── Botones ── */
+    .btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%; min-height: 48px; border: 0; border-radius: 999px;
+      background: var(--primary); color: var(--on-primary);
+      font: 700 .95rem var(--font-body); cursor: pointer;
+      margin-top: .5rem; transition: background .15s ease, transform .12s ease;
+    }
+    .btn:hover { background: var(--primary-dark); color: #111; }
+    .btn:active { transform: scale(.97); }
+    .btn:focus-visible { outline: 3px solid var(--primary-dark); outline-offset: 3px; }
+    .btn.sec { background: transparent; border: 1px solid rgba(255,255,255,.2); color: #fff; }
+    .btn.sec:hover { background: rgba(255,255,255,.07); color: #fff; }
+
+    /* ── Toggle mostrar contraseña ── */
+    .pw-wrapper { position: relative; display: flex; align-items: center; }
+    .pw-wrapper input { padding-inline-end: 2.8rem !important; flex: 1; }
+    .pw-toggle {
+      position: absolute; inset-inline-end: .6rem;
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); padding: .3rem;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 4px;
+    }
+    .pw-toggle:focus-visible { outline: 2px solid var(--primary-dark); outline-offset: 2px; }
+    .pw-toggle svg { width: 20px; height: 20px; pointer-events: none; }
+    .pw-toggle .icon-eye-off { display: none; }
+    .pw-toggle[aria-pressed="true"] .icon-eye { display: none; }
+    .pw-toggle[aria-pressed="true"] .icon-eye-off { display: block; }
+
+    /* ── Visually hidden ── */
+    .visually-hidden:where(:not(:focus-within,:active)) {
+      position: absolute !important; clip-path: inset(50%) !important;
+      overflow: hidden !important; width: 1px !important; height: 1px !important;
+      margin: -1px !important; padding: 0 !important; border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    /* ── Pie ── */
+    .foot { margin-top: 1.2rem; text-align: center; font-size: .88rem; color: var(--muted); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
 </head>
-<body>
-<main class="card">
-  <div class="brand">
-    <span class="brand-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="#0b0b0d"/></svg></span>
-    {{ config_sitio.nombre_gimnasio|default:"SAIYAGYM" }}
-  </div>
-  {% block content %}{% endblock %}
-</main>
+<body class="auth-page">
+  <div aria-live="polite" class="visually-hidden" id="auth-live"></div>
+
+  <main class="card" role="main">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="#fff"/>
+        </svg>
+      </span>
+      {{ config_sitio.nombre_gimnasio|default:"SAIYAGYM" }}
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    /* ── Show/Hide contraseña ── */
+    document.querySelectorAll('.pw-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = btn.closest('.pw-wrapper').querySelector('input');
+        const shown = btn.getAttribute('aria-pressed') === 'true';
+        input.type = shown ? 'password' : 'text';
+        btn.setAttribute('aria-pressed', String(!shown));
+      });
+    });
+
+    /* ── Fallback + ARIA sync para :user-invalid ── */
+    (() => {
+      const linkError = (el, shown) => {
+        const errorId = el.dataset.error;
+        if (!errorId) return;
+        const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== errorId);
+        if (shown) ids.push(errorId);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      };
+      if (!CSS.supports('selector(:user-invalid)')) {
+        const dirty = new WeakMap();
+        const update = el => {
+          const invalid = !el.validity.valid;
+          el.classList.toggle('user-invalid-fb', invalid);
+          el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+          linkError(el, invalid);
+        };
+        document.addEventListener('blur', e => {
+          const el = e.target; if (!el.checkValidity) return;
+          const s = dirty.get(el) || {}; s.blurred = true; dirty.set(el, s);
+          if (s.interacted) update(el);
+        }, true);
+        document.addEventListener('input', e => {
+          const el = e.target; if (!el.checkValidity) return;
+          const s = dirty.get(el) || {}; s.interacted = true; dirty.set(el, s);
+          if (s.blurred) update(el);
+        });
+        document.addEventListener('invalid', e => {
+          const s = dirty.get(e.target) || {}; s.interacted = true; s.blurred = true;
+          dirty.set(e.target, s); update(e.target);
+        }, true);
+      } else {
+        const flagged = new WeakSet();
+        const sync = (el, announce) => {
+          if (!el.matches?.('input, select, textarea')) return;
+          const invalid = el.matches(':user-invalid');
+          if (invalid) {
+            el.setAttribute('aria-invalid', 'true'); linkError(el, true); flagged.add(el);
+            if (announce) {
+              const e = document.getElementById(el.dataset.error);
+              const live = document.getElementById('auth-live');
+              if (e && live) { live.textContent = ''; setTimeout(() => { live.textContent = e.textContent.trim(); }, 400); }
+            }
+          } else if (flagged.has(el) || el.getAttribute('aria-invalid') !== 'true') {
+            el.setAttribute('aria-invalid', 'false'); linkError(el, false); flagged.delete(el);
+          }
+        };
+        document.querySelectorAll('input, select, textarea').forEach(el => sync(el));
+        document.addEventListener('blur', e => sync(e.target, true), true);
+        document.addEventListener('input', e => { if (e.target.hasAttribute('aria-invalid')) sync(e.target); });
+        document.addEventListener('invalid', e => sync(e.target), true);
+      }
+    })();
+  </script>
 </body>
 </html>

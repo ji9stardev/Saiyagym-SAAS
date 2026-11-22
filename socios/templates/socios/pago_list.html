@@ -79,13 +79,13 @@
                         <td>
                             {% if pago.metodo_pago %}{{ pago.get_metodo_pago_display }}{% else %}<span class="text-muted">—</span>{% endif %}
                             {% if pago.comprobante %}
-                                <a href="{{ pago.comprobante.url }}" target="_blank" rel="noopener" class="badge bg-primary text-decoration-none ms-1">
+                                <a href="{% url 'comprobante_ver' 'membresia' pago.pk %}" target="_blank" rel="noopener" class="badge bg-primary text-decoration-none ms-1">
                                     <i class="bi bi-paperclip"></i> Ver comprobante
                                 </a>
                             {% endif %}
                         </td>
                         <td class="text-end">
-                            {% if pago.estado != 'pagado' %}
+                            {% if pago.admite_cobro_manual %}
                                 <form method="post" action="{% url 'pago_marcar_pagado' pago.pk %}" class="d-inline">
                                     {% csrf_token %}
                                     <input type="hidden" name="next" value="{{ request.get_full_path }}">

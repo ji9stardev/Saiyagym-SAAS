@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% load socios_extras %}
+{% block title %}Conciliación de pagos · SaiyaGym{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Administración / Pagos</p><h1>Verificar un cobro</h1><p>Consulta su estado en Mercado Pago. Esta acción no cobra ni devuelve dinero.</p></div></header>
+<nav class="d-flex gap-2 mb-3" aria-label="Tipo de cobro"><a href="?tipo=membresia" class="btn btn-outline-secondary">Membresías</a><a href="?tipo=tienda" class="btn btn-outline-secondary">Tienda</a></nav>
+<div class="surface table-responsive"><table class="table table-cards align-middle">
+<thead><tr><th>Cobro</th><th>Estado local</th><th>Estado del proveedor</th><th>Reembolsado</th><th>Última actualización del proveedor</th><th></th></tr></thead>
+<tbody>{% for cobro in cobros %}<tr>
+<td>#{{ cobro.pk }} · {% if tipo == 'membresia' %}{{ cobro.membresia.usuario.nombre }}{% else %}{{ cobro.usuario.nombre }}{% endif %}</td>
+<td>{{ cobro.get_estado_display }}</td><td>{{ cobro.get_estado_pasarela_display|default:"Por confirmar" }}</td>
+<td>${{ cobro.monto_reembolsado|clp }}</td><td>{{ cobro.actualizado_pasarela|date:"d/m/Y H:i"|default:"Sin confirmación fechada" }}</td>
+<td><form method="post" action="{% url 'conciliar_cobro' tipo cobro.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Consultar estado</button></form></td>
+</tr>{% empty %}<tr><td colspan="6">No hay intentos de pago en línea para consultar.</td></tr>{% endfor %}</tbody></table></div>
+<p class="text-muted mt-3">Un resultado incierto mantiene el intento y la reserva. Las compras entregadas no reponen stock al reembolsarse: la devolución física se verifica en recepción.</p>
+{% if is_paginated %}<nav class="d-flex gap-3 mt-3" aria-label="Páginas de conciliación">
+{% if page_obj.has_previous %}<a href="?tipo={{ tipo }}&page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>{{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?tipo={{ tipo }}&page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
+{% endblock %}

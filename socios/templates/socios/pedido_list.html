@@ -44,7 +44,7 @@
                         <div class="small text-muted">#{{ compra.pk }} · {{ compra.fecha|date:"d/m H:i" }} · {{ compra.usuario.rut }}</div>
                     </div>
                 </div>
-                <span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span>
+                <span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}{% if compra.estado_pasarela %} · {{ compra.get_estado_pasarela_display }}{% endif %}</span>
             </div>
             <div class="small" style="color: var(--text-2);">{% for i in compra.items.all %}{{ i.producto.nombre }} ×{{ i.cantidad }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
             <div class="d-flex justify-content-between align-items-center gap-2">
@@ -91,7 +91,7 @@
                         <td class="fw-semibold">${{ compra.total|clp }}</td>
                         <td class="small text-muted">{{ compra.get_metodo_display }}</td>
                         <td class="small">{{ compra.fecha|date:"d/m/Y H:i" }}</td>
-                        <td><span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span></td>
+                        <td><span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span>{% if compra.estado_pasarela %}<small class="d-block">{{ compra.get_estado_pasarela_display }}</small>{% endif %}{% if compra.monto_reembolsado %}<small class="d-block">Reembolsado: ${{ compra.monto_reembolsado|clp }}</small>{% endif %}</td>
                         <td class="text-end text-nowrap">
                             {% if compra.por_entregar %}
                                 <form method="post" action="{% url 'pedido_marcar_entregado' compra.pk %}" class="d-inline">

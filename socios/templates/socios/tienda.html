@@ -124,6 +124,7 @@
                 </div>
                 <span class="estado {{ compra.estado }}">{{ compra.get_estado_display }}</span>
             </div>
+            {% if compra.estado_pasarela %}<div class="small">Pago: {{ compra.get_estado_pasarela_display }}{% if compra.monto_reembolsado %} · Reembolsado: ${{ compra.monto_reembolsado|clp }}{% endif %}</div>{% endif %}
             <div class="compra-items">
                 {% for item in compra.items.all %}{{ item.producto.nombre }} ×{{ item.cantidad }}{% if not forloop.last %} · {% endif %}{% endfor %}
             </div>
@@ -141,7 +142,7 @@
                     {% endif %}
                 </div>
             </div>
-            {% if compra.estado == 'pagada' or compra.estado == 'paga_retiro' %}
+            {% if compra.por_entregar %}
                 <div class="small text-muted"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Retíralo en recepción diciendo tu RUT{% if compra.estado == 'paga_retiro' %} y paga ahí mismo{% endif %}.</div>
             {% endif %}
         </article>

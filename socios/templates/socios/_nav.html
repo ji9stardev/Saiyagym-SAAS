@@ -12,17 +12,19 @@
 <ul class="nav flex-column gap-1 flex-grow-1" aria-label="Menú del {% if ver_finanzas %}administrador{% else %}coach{% endif %}">
     <li class="nav-item">
         <a class="nav-link {% if url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}>
-            <i class="bi bi-grid-1x2"></i>Dashboard
+            <i class="bi bi-grid-1x2"></i>Resumen
         </a>
     </li>
 
     <li class="nav-section-label">Gestión</li>
+    <li class="nav-item"><a class="nav-link {% if url_name == 'control_acceso' %}active{% endif %}" href="{% url 'control_acceso' %}"><i class="bi bi-door-open"></i>Ingreso y asistencia</a></li>
     <li class="nav-item">
         <a class="nav-link {% if 'socio' in url_name %}active{% endif %}" href="{% url 'socio_list' %}">
             <i class="bi bi-people"></i>Socios
         </a>
     </li>
     {% if ver_finanzas %}
+    <li class="nav-item"><a class="nav-link {% if url_name == 'conciliacion' %}active{% endif %}" href="{% url 'conciliacion' %}"><i class="bi bi-arrow-repeat"></i>Conciliar pagos</a></li>
     <li class="nav-item">
         <a class="nav-link {% if 'personal' in url_name %}active{% endif %}" href="{% url 'personal_list' %}">
             <i class="bi bi-person-badge"></i>Personal
@@ -97,10 +99,11 @@
 <div class="mt-4 d-flex flex-column gap-2">
     {% if ver_finanzas %}
     <div class="view-as-label">Ver como</div>
-    <div class="view-switch">
-        <a href="{% url 'mi_cuenta' %}" class="view-switch-btn">Socio</a>
-        <a href="{% url 'panel_kinesiologo' %}" class="view-switch-btn">Kine</a>
-        <a href="{% url 'panel_nutricionista' %}" class="view-switch-btn">Nutri</a>
+    <div class="view-switch" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+        <a href="{% url 'mi_cuenta' %}" class="view-switch-btn" title="Ver como socio">Socio</a>
+        <a href="{% url 'panel_kinesiologo' %}" class="view-switch-btn" title="Ver como kinesiólogo">Kine</a>
+        <a href="{% url 'panel_nutricionista' %}" class="view-switch-btn" title="Ver como nutricionista">Nutri</a>
+        <a href="{% url 'panel_entrenador' %}" class="view-switch-btn" title="Ver como coach">Coach</a>
     </div>
     {% endif %}
     {% if user.is_authenticated %}

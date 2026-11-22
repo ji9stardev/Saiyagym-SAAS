@@ -1,0 +1,213 @@
+{
+  "generatedAt": "2026-11-21T01:04:32.730Z",
+  "base": "http://127.0.0.1:8765",
+  "environment": "Base PostgreSQL aislada con datos ficticios",
+  "shots": [
+    {
+      "file": "01-inicio.png",
+      "title": "Página de inicio",
+      "description": "Portada pública, planes y servicios del gimnasio.",
+      "url": "http://127.0.0.1:8765/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 3974
+    },
+    {
+      "file": "02-inicio-sesion.png",
+      "title": "Inicio de sesión",
+      "description": "Formulario de acceso mediante RUT y contraseña.",
+      "url": "http://127.0.0.1:8765/login/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "03-registro.png",
+      "title": "Registro de socio",
+      "description": "Formulario de datos personales y plan seleccionado.",
+      "url": "http://127.0.0.1:8765/registro/?plan=1",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "04-panel-administrador.png",
+      "title": "Panel de administración",
+      "description": "Indicadores, ingresos, vencimientos y actividad reciente.",
+      "url": "http://127.0.0.1:8765/panel/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1641
+    },
+    {
+      "file": "05-socios.png",
+      "title": "Gestión de socios",
+      "description": "Listado de socios y búsqueda por nombre, código o RUT.",
+      "url": "http://127.0.0.1:8765/socios/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "06-pagos.png",
+      "title": "Gestión de pagos",
+      "description": "Pagos registrados con sus importes, métodos y estados.",
+      "url": "http://127.0.0.1:8765/pagos/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 2244
+    },
+    {
+      "file": "07-ingreso-registrado.png",
+      "title": "Ingreso registrado",
+      "description": "Asistencia creada desde recepción para una membresía vigente.",
+      "url": "http://127.0.0.1:8765/acceso/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "08-ingreso-rechazado.png",
+      "title": "Control de acceso con deuda",
+      "description": "El sistema rechaza el ingreso e informa el motivo.",
+      "url": "http://127.0.0.1:8765/acceso/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "09-cuenta-socio.png",
+      "title": "Cuenta del socio",
+      "description": "Estado de la membresía, calendario, rutina y acceso personal.",
+      "url": "http://127.0.0.1:8765/mi-cuenta/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1516
+    },
+    {
+      "file": "10-rutina.png",
+      "title": "Rutina asignada",
+      "description": "Ejercicios, series, repeticiones y pesos de la rutina.",
+      "url": "http://127.0.0.1:8765/mis-rutinas/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1257
+    },
+    {
+      "file": "11-entrenamiento.png",
+      "title": "Entrenamiento en curso",
+      "description": "Registro de peso, repeticiones y esfuerzo RPE.",
+      "url": "http://127.0.0.1:8765/entrenamiento/5/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "12-descanso.png",
+      "title": "Descanso entre series",
+      "description": "Una serie completada y temporizador de descanso activo.",
+      "url": "http://127.0.0.1:8765/entrenamiento/5/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "13-entrenamiento-guardado.png",
+      "title": "Entrenamiento guardado",
+      "description": "Resultado posterior a completar y guardar las 12 series.",
+      "url": "http://127.0.0.1:8765/entrenamiento/historial/5/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1286
+    },
+    {
+      "file": "14-historial.png",
+      "title": "Historial de entrenamientos",
+      "description": "Sesiones completadas y métricas de entrenamiento.",
+      "url": "http://127.0.0.1:8765/entrenamiento/historial/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1129
+    },
+    {
+      "file": "15-asistencias.png",
+      "title": "Mis asistencias",
+      "description": "El socio consulta el ingreso recién registrado y su historial.",
+      "url": "http://127.0.0.1:8765/mis-asistencias/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "16-tienda.png",
+      "title": "Tienda",
+      "description": "Catálogo y precios de los productos de demostración.",
+      "url": "http://127.0.0.1:8765/tienda/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "17-servicios.png",
+      "title": "Servicios profesionales",
+      "description": "Servicios disponibles y contrataciones del socio.",
+      "url": "http://127.0.0.1:8765/mis-servicios/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1051
+    },
+    {
+      "file": "18-panel-kinesiologia.png",
+      "title": "Panel de kinesiología",
+      "description": "Pacientes asignados, citas y seguimiento del profesional.",
+      "url": "http://127.0.0.1:8765/panel-kinesiologo/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "19-agenda.png",
+      "title": "Agenda profesional",
+      "description": "Calendario y citas agendadas para el profesional.",
+      "url": "http://127.0.0.1:8765/panel-kinesiologo/agenda/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1103
+    },
+    {
+      "file": "20-panel-nutricion.png",
+      "title": "Panel de nutrición",
+      "description": "Consultas, pacientes y tareas de seguimiento nutricional.",
+      "url": "http://127.0.0.1:8765/panel-nutricionista/",
+      "width": 1440,
+      "height": 1000,
+      "pageHeight": 1000
+    },
+    {
+      "file": "21-login-movil.png",
+      "title": "Inicio de sesión en móvil",
+      "description": "Vista móvil de 390 píxeles de ancho.",
+      "url": "http://127.0.0.1:8765/login/",
+      "width": 390,
+      "height": 844,
+      "pageHeight": 894
+    },
+    {
+      "file": "22-cuenta-movil.png",
+      "title": "Cuenta del socio en móvil",
+      "description": "Diseño de la cuenta personal en pantalla pequeña.",
+      "url": "http://127.0.0.1:8765/mi-cuenta/",
+      "width": 390,
+      "height": 844,
+      "pageHeight": 3374
+    }
+  ],
+  "errors": [],
+  "failedRequests": [],
+  "databaseChecks": {
+    "asistencia_registrada": true,
+    "acceso_con_deuda_rechazado": true,
+    "entrenamiento_finalizado": true,
+    "doce_series_guardadas_con_rpe": true
+  }
+}

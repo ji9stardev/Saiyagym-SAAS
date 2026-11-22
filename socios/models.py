@@ -1,13 +1,25 @@
 from datetime import date
 from decimal import Decimal
+import uuid
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.core.files.storage import FileSystemStorage
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
+from django.core.exceptions import ValidationError
 from django.utils import timezone
+
+
+def almacenamiento_privado():
+    return FileSystemStorage(location=settings.PRIVATE_ROOT)
+
+
+class LimiteSolicitud(models.Model):
+    clave = models.CharField(max_length=64, primary_key=True)
+    inicio = models.BigIntegerField(default=0, db_index=True)
+    intentos = models.PositiveIntegerField(default=0)
 
 
 class UsuarioManager(BaseUserManager):
@@ -32,7 +44,8 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
         ADMIN = "admin", "Administrador"
         KINESIOLOGO = "kinesiologo", "Kinesiólogo"
         NUTRICIONISTA = "nutricionista", "Nutricionista"
-        COACH = "coach", "Coach"
+        COACH = "coach", "Entrenador"
+        RECEPCIONISTA = "recepcionista", "Recepcionista"
 
     rut = models.CharField(max_length=12, unique=True)
     codigo_socio = models.CharField(
@@ -51,6 +64,12 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
     rol =models.CharField(max_length=20, choices=Rol.choices, default=Rol.SOCIO)
     activo = models.BooleanField(default=True)
     fecha_registro = models.DateField(auto_now_add=True)
+    entrenador = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="alumnos", limit_choices_to={"rol": "coach", "activo": True})
+    puede_registrar_cobros = models.BooleanField(default=False, help_text="Autoriza cobros manuales al personal de recepción.")
+    pase_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    objetivo_mensual = models.PositiveSmallIntegerField(default=12, validators=[MinValueValidator(1), MaxValueValidator(31)])
+    terminos_aceptados = models.DateTimeField(null=True, blank=True, editable=False)
 
     is_staff = models.BooleanField(default=False)
 
@@ -88,6 +107,7 @@ class Plan(models.Model):
 class Membresia(models.Model):
     class Estado(models.TextChoices):
         ACTIVA = "activa", "Activa"
+        PAUSADA = "pausada", "Pausada"
         VENCIDA = "vencida", "Vencida"
         CANCELADA = "cancelada", "Cancelada"
 
@@ -97,8 +117,34 @@ class Membresia(models.Model):
     fecha_fin = models.DateField()
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ACTIVA)
 
+    class Meta:
+        indexes = [models.Index(fields=["usuario", "estado", "fecha_fin"], name="membresia_acceso_idx")]
+
+    @property
+    def estado_efectivo(self):
+        if self.estado != self.Estado.ACTIVA:
+            return self.get_estado_display()
+        hoy = timezone.localdate()
+        if self.fecha_fin < hoy:
+            return "Vencida"
+        if self.fecha_inicio > hoy:
+            return "Próxima"
+        return "Activa"
+
     def __str__(self):
         return f"{self.usuario} - {self.plan} ({self.estado})"
+
+
+class EstadoPasarela(models.TextChoices):
+    APPROVED = "approved", "Aprobado"
+    PENDING = "pending", "Pendiente de confirmación"
+    IN_PROCESS = "in_process", "En proceso"
+    AUTHORIZED = "authorized", "Autorizado, sin captura"
+    REJECTED = "rejected", "Rechazado"
+    CANCELLED = "cancelled", "Cancelado"
+    IN_MEDIATION = "in_mediation", "En disputa"
+    REFUNDED = "refunded", "Reembolsado"
+    CHARGED_BACK = "charged_back", "Contracargo"
 
 
 class Pago(models.Model):
@@ -106,6 +152,9 @@ class Pago(models.Model):
         PAGADO = "pagado", "Pagado"
         PENDIENTE = "pendiente", "Pendiente"
         ATRASADO = "atrasado", "Atrasado"
+        RECHAZADO = "rechazado", "Comprobante rechazado"
+        REEMBOLSADO = "reembolso", "Reembolsado"
+        REVISION = "revision", "Revisión de pago"
 
     class MetodoPago(models.TextChoices):
         EFECTIVO = "efectivo", "Efectivo"
@@ -119,23 +168,46 @@ class Pago(models.Model):
     fecha_pago = models.DateField(null=True, blank=True)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE)
     metodo_pago = models.CharField(max_length=20, choices=MetodoPago.choices, blank=True)
-    comprobante = models.FileField(upload_to="comprobantes/", blank=True, null=True)
+    comprobante = models.FileField(upload_to="comprobantes/", storage=almacenamiento_privado, blank=True, null=True)
     mercadopago_payment_id = models.CharField(max_length=50, blank=True)
+    clave_cobro = models.UUIDField(default=uuid.uuid4, editable=False)
+    huella_cobro = models.CharField(max_length=64, blank=True, editable=False)
+    estado_pasarela = models.CharField(max_length=20, blank=True, choices=EstadoPasarela.choices, editable=False)
+    monto_reembolsado = models.DecimalField(max_digits=10, decimal_places=2, default=0, editable=False)
+    actualizado_pasarela = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         unique_together = ("membresia", "periodo")
         ordering = ["-periodo"]
+        indexes = [models.Index(fields=["estado", "fecha_vencimiento"], name="pago_vencimiento_idx")]
 
     def __str__(self):
         return f"{self.membresia.usuario.rut} - {self.periodo} ({self.estado})"
 
+    @property
+    def admite_cobro_manual(self):
+        return (self.estado in (self.Estado.PENDIENTE, self.Estado.ATRASADO, self.Estado.RECHAZADO)
+                and not self.huella_cobro and not self.mercadopago_payment_id)
+
     def save(self, *args, **kwargs):
-        if self.estado != self.Estado.PAGADO and self.fecha_vencimiento < date.today():
+        if self.estado in (self.Estado.PENDIENTE, self.Estado.ATRASADO) and self.fecha_vencimiento < timezone.localdate():
             self.estado = self.Estado.ATRASADO
         super().save(*args, **kwargs)
 
 
 # ---------- Rutinas ----------
+
+class Asistencia(models.Model):
+    usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="asistencias")
+    membresia = models.ForeignKey(Membresia, on_delete=models.PROTECT, related_name="asistencias")
+    registrada_por = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="ingresos_registrados")
+    fecha = models.DateField(default=timezone.localdate, db_index=True)
+    hora = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-hora"]
+        constraints = [models.UniqueConstraint(fields=["usuario", "fecha"], name="asistencia_socio_dia_unica")]
+
 
 class Ejercicio(models.Model):
     class GrupoMuscular(models.TextChoices):
@@ -208,6 +280,8 @@ class SesionEntrenamiento(models.Model):
     nombre_rutina = models.CharField(max_length=100, help_text="Copia del nombre de la rutina al momento de entrenar.")
     fecha_inicio = models.DateTimeField(auto_now_add=True)
     fecha_fin = models.DateTimeField(null=True, blank=True)
+    pausada_desde = models.DateTimeField(null=True, blank=True)
+    segundos_pausados = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["-fecha_inicio"]
@@ -221,16 +295,24 @@ class SesionEntrenamiento(models.Model):
 
     @property
     def duracion(self):
+        from datetime import timedelta
         fin = self.fecha_fin or timezone.now()
-        return fin - self.fecha_inicio
+        pausados = self.segundos_pausados
+        if self.pausada_desde:
+            pausados += max(0, int((fin - self.pausada_desde).total_seconds()))
+        return max(fin - self.fecha_inicio - timedelta(seconds=pausados), timedelta())
 
     @property
     def volumen_total(self):
+        if hasattr(self, "volumen_calculado"):
+            return self.volumen_calculado or Decimal("0")
         completadas = self.series.filter(completada=True)
         return sum((s.peso * s.repeticiones for s in completadas), Decimal("0"))
 
     @property
     def series_completadas(self):
+        if hasattr(self, "completadas_calculadas"):
+            return self.completadas_calculadas
         return self.series.filter(completada=True).count()
 
 
@@ -242,9 +324,14 @@ class SerieRegistrada(models.Model):
     peso = models.DecimalField(max_digits=6, decimal_places=2, default=0)
     repeticiones = models.PositiveSmallIntegerField(default=0)
     completada = models.BooleanField(default=False)
+    rpe = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(10)],
+        verbose_name="Esfuerzo (RPE 1–10)",
+    )
 
     class Meta:
         ordering = ["orden_ejercicio", "numero_serie"]
+        constraints = [models.CheckConstraint(condition=models.Q(rpe__isnull=True) | models.Q(rpe__gte=1, rpe__lte=10), name="serie_rpe_1_10")]
 
     def __str__(self):
         return f"{self.ejercicio} - serie {self.numero_serie}"
@@ -289,6 +376,11 @@ class CompraTienda(models.Model):
     estado = models.CharField(max_length=15, choices=Estado.choices, default=Estado.PENDIENTE_PAGO)
     stock_descontado = models.BooleanField(default=False)
     mercadopago_payment_id = models.CharField(max_length=50, blank=True)
+    clave_cobro = models.UUIDField(default=uuid.uuid4, editable=False)
+    huella_cobro = models.CharField(max_length=64, blank=True, editable=False)
+    estado_pasarela = models.CharField(max_length=20, blank=True, choices=EstadoPasarela.choices, editable=False)
+    monto_reembolsado = models.DecimalField(max_digits=10, decimal_places=2, default=0, editable=False)
+    actualizado_pasarela = models.DateTimeField(null=True, blank=True, editable=False)
     fecha_pago = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -301,29 +393,41 @@ class CompraTienda(models.Model):
 
     @property
     def por_entregar(self):
-        return self.estado in (self.Estado.PAGADA, self.Estado.PAGA_AL_RETIRAR)
+        return (self.estado in (self.Estado.PAGADA, self.Estado.PAGA_AL_RETIRAR)
+                and self.estado_pasarela not in ("refunded", "charged_back", "in_mediation")
+                and not self.monto_reembolsado)
 
+    @transaction.atomic
     def descontar_stock(self):
-        """Descuenta el stock una sola vez. Devuelve False si algún producto ya no alcanza."""
-        if self.stock_descontado:
+        compra = type(self).objects.select_for_update().get(pk=self.pk)
+        if compra.stock_descontado:
+            self.stock_descontado = True
             return True
-        items = list(self.items.select_related("producto"))
-        productos = {p.pk: p for p in Producto.objects.select_for_update().filter(pk__in=[i.producto_id for i in items])}
+        items = list(compra.items.all())
+        productos = {p.pk: p for p in Producto.objects.select_for_update().filter(
+            pk__in=[i.producto_id for i in items]).order_by("pk")}
         if any(productos[i.producto_id].stock < i.cantidad for i in items):
             return False
-        for i in items:
-            Producto.objects.filter(pk=i.producto_id).update(stock=models.F("stock") - i.cantidad)
+        for item in items:
+            Producto.objects.filter(pk=item.producto_id).update(stock=models.F("stock") - item.cantidad)
         self.stock_descontado = True
-        self.save(update_fields=["stock_descontado"])
+        type(self).objects.filter(pk=self.pk).update(stock_descontado=True)
         return True
 
+    @transaction.atomic
     def devolver_stock(self):
-        if not self.stock_descontado:
+        compra = type(self).objects.select_for_update().get(pk=self.pk)
+        if not compra.stock_descontado:
+            self.stock_descontado = False
             return
-        for i in self.items.all():
-            Producto.objects.filter(pk=i.producto_id).update(stock=models.F("stock") + i.cantidad)
+        items = list(compra.items.order_by("producto_id"))
+        # Match the lock order used by reservations.
+        list(Producto.objects.select_for_update().filter(
+            pk__in=[i.producto_id for i in items]).order_by("pk"))
+        for item in items:
+            Producto.objects.filter(pk=item.producto_id).update(stock=models.F("stock") + item.cantidad)
         self.stock_descontado = False
-        self.save(update_fields=["stock_descontado"])
+        type(self).objects.filter(pk=self.pk).update(stock_descontado=False)
 
 
 class PedidoProducto(models.Model):
@@ -385,6 +489,10 @@ class ContratacionServicio(models.Model):
 
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="servicios_contratados")
     servicio = models.ForeignKey(ServicioAdicional, on_delete=models.PROTECT, related_name="contrataciones")
+    profesional = models.ForeignKey(
+        Usuario, on_delete=models.PROTECT, null=True, blank=True, related_name="servicios_asignados",
+        limit_choices_to={"rol__in": [Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA]},
+    )
     fecha_solicitud = models.DateTimeField(auto_now_add=True)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.SOLICITADO)
 
@@ -708,7 +816,7 @@ class PagoServicioKine(models.Model):
     sesiones_otorgadas = models.PositiveSmallIntegerField(default=1)
     monto = models.DecimalField(max_digits=10, decimal_places=2)
     metodo_pago = models.CharField(max_length=20, choices=MetodoPago.choices, default=MetodoPago.TRANSFERENCIA)
-    comprobante_pago = models.FileField(upload_to="comprobantes_kine/", blank=True, null=True)
+    comprobante_pago = models.FileField(upload_to="comprobantes_kine/", storage=almacenamiento_privado, blank=True, null=True)
     estado = models.CharField(max_length=22, choices=Estado.choices, default=Estado.PENDIENTE)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
@@ -813,6 +921,10 @@ class MiembroEquipo(models.Model):
 
 
 class ConfiguracionSitio(models.Model):
+    hero_imagen = models.ImageField(upload_to="sitio/", blank=True, help_text="Fotografía propia para reemplazar la portada editorial.")
+    horas_cancelacion = models.PositiveSmallIntegerField(default=12, validators=[MaxValueValidator(168)], help_text="Anticipación mínima para cancelar o reagendar una cita.")
+    terminos = models.TextField(blank=True, help_text="Condiciones de membresía y uso que aceptará el socio.")
+    privacidad = models.TextField(blank=True, help_text="Política de privacidad del gimnasio.")
     nombre_gimnasio = models.CharField(
         max_length=100, blank=True, default="",
         help_text="Nombre del gimnasio que se muestra en la página principal y el pie de página.",
@@ -859,16 +971,6 @@ class ConfiguracionSitio(models.Model):
     titular_cuenta = models.CharField(max_length=100, blank=True)
     rut_titular = models.CharField(max_length=12, blank=True)
     email_transferencia = models.EmailField(blank=True)
-
-    mercadopago_public_key = models.CharField(
-        max_length=200, blank=True,
-        help_text="Public Key de tu cuenta de Mercado Pago (se usa en el navegador del socio).",
-    )
-    mercadopago_access_token = models.CharField(
-        max_length=200, blank=True,
-        help_text="Access Token (producción o prueba) de tu cuenta de Mercado Pago. "
-                   "Ambos los encuentras en tu panel de Mercado Pago → Tus integraciones → Credenciales.",
-    )
 
     class Meta:
         verbose_name = "Configuración del sitio"
@@ -1052,10 +1154,6 @@ class NotaProfesional(models.Model):
 
 # Los documentos clínicos no van a MEDIA (que es público): se guardan aparte y solo
 # se entregan por una vista que revisa permisos.
-def almacenamiento_privado():
-    return FileSystemStorage(location=settings.BASE_DIR / "privado")
-
-
 class DocumentoPaciente(models.Model):
     """Un archivo de la ficha clínica (examen, imagen, informe…) subido por un profesional."""
 
@@ -1092,12 +1190,17 @@ class DocumentoPaciente(models.Model):
         return self.extension in ("jpg", "jpeg", "png", "webp")
 
 
+class HorarioOcupado(ValidationError):
+    pass
+
+
 class Cita(models.Model):
     """Un bloque en la agenda del kinesiólogo o la nutricionista: una cita con un
     paciente o, si no tiene socio, una hora bloqueada (almuerzo, trámite, etc.)."""
 
     class Estado(models.TextChoices):
         AGENDADA = "agendada", "Agendada"
+        PENDIENTE = "pendiente", "Por confirmar"
         ATENDIDA = "atendida", "Atendida"
         NO_ASISTIO = "no_asistio", "No asistió"
         CANCELADA = "cancelada", "Cancelada"
@@ -1109,27 +1212,68 @@ class Cita(models.Model):
     )
     fecha = models.DateField()
     hora = models.TimeField(null=True, blank=True, help_text="Vacía si se agendó solo el día.")
+    duracion_minutos = models.PositiveSmallIntegerField(default=60, validators=[MinValueValidator(15), MaxValueValidator(180)])
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.AGENDADA)
     motivo = models.CharField(max_length=120, blank=True)
     creada = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["fecha", "hora", "id"]
+        constraints = [models.UniqueConstraint(
+            fields=["profesional", "fecha", "hora"],
+            condition=~models.Q(estado="cancelada") & models.Q(hora__isnull=False),
+            name="cita_horario_no_cancelado_unico",
+        )]
 
     def __str__(self):
         quien = self.socio or "Bloqueo"
         return f"{quien} con {self.profesional} el {self.fecha:%d/%m/%Y} {self.hora or ''}"
 
+    @classmethod
+    def bloquear_agenda(cls, profesional_id, socio_id=None):
+        # Orden compartido por reservas, reprogramaciones y cancelaciones.
+        ids = [pk for pk in (profesional_id, socio_id) if pk is not None]
+        list(Usuario.objects.filter(pk__in=ids).order_by('pk').select_for_update())
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        # Serializa las agendas del profesional y del socio, incluso entre profesionales.
+        self.hora = self._meta.get_field("hora").to_python(self.hora)
+        self.fecha = self._meta.get_field("fecha").to_python(self.fecha)
+        self.bloquear_agenda(self.profesional_id, self.socio_id)
+        if self.hora is not None and self.estado != self.Estado.CANCELADA:
+            agendas = models.Q(profesional_id=self.profesional_id)
+            if self.socio_id:
+                agendas |= models.Q(socio_id=self.socio_id, hora__isnull=False)
+            ocupadas = type(self).objects.filter(agendas, fecha=self.fecha).exclude(
+                estado=self.Estado.CANCELADA).exclude(pk=self.pk)
+            inicio = self.hora.hour * 60 + self.hora.minute
+            fin = inicio + self.duracion_minutos
+            if fin > 24 * 60 or any(c.hora is None or (
+                inicio < c.hora.hour * 60 + c.hora.minute + c.duracion_minutos
+                and fin > c.hora.hour * 60 + c.hora.minute
+            ) for c in ocupadas):
+                raise HorarioOcupado("El profesional o el socio ya tiene ese horario ocupado. Elige otra hora.")
+        return super().save(*args, **kwargs)
+
     @property
     def es_bloqueo(self):
         return self.socio_id is None
 
+    @property
+    def puede_cambiar_socio(self):
+        from datetime import datetime, time, timedelta
+        inicio = timezone.make_aware(datetime.combine(self.fecha, self.hora or time.min))
+        return self.estado in (self.Estado.AGENDADA, self.Estado.PENDIENTE) and inicio >= timezone.now() + timedelta(hours=ConfiguracionSitio.get_solo().horas_cancelacion)
+
     @classmethod
+    @transaction.atomic
     def agendar(cls, profesional, socio, fecha, hora, motivo=""):
         """Crea la cita si ese paciente no tiene ya una agendada ese día con este profesional;
         si la tenía, le actualiza la hora."""
         if not fecha:
             return None
+        cls.bloquear_agenda(profesional.pk, socio.pk if socio else None)
         cita = cls.objects.filter(profesional=profesional, socio=socio, fecha=fecha, estado=cls.Estado.AGENDADA).first()
         if cita:
             if hora and cita.hora != hora:
@@ -1143,3 +1287,57 @@ class Cita(models.Model):
         cls.objects.filter(
             profesional=profesional, socio=socio, fecha=fecha, estado=cls.Estado.AGENDADA,
         ).update(estado=cls.Estado.ATENDIDA)
+
+
+class DisponibilidadProfesional(models.Model):
+    profesional = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="disponibilidad")
+    dia_semana = models.PositiveSmallIntegerField(choices=list(enumerate(["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"])))
+    inicio = models.TimeField()
+    fin = models.TimeField()
+    duracion_minutos = models.PositiveSmallIntegerField(default=60, choices=[(30, "30 minutos"), (60, "60 minutos"), (90, "90 minutos")])
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["dia_semana", "inicio"]
+        constraints = [models.CheckConstraint(condition=models.Q(fin__gt=models.F("inicio")), name="disponibilidad_intervalo_valido")]
+
+    def clean(self):
+        if self.inicio and self.fin and self.fin <= self.inicio:
+            raise ValidationError("La hora de término debe ser posterior al inicio.")
+        if self.profesional_id and self.profesional.rol not in (Usuario.Rol.KINESIOLOGO, Usuario.Rol.NUTRICIONISTA):
+            raise ValidationError("Selecciona un profesional de kinesiología o nutrición.")
+
+
+class EventoAuditoria(models.Model):
+    actor = models.ForeignKey(Usuario, null=True, on_delete=models.SET_NULL, related_name="acciones_auditadas")
+    rol = models.CharField(max_length=20)
+    accion = models.CharField(max_length=80)
+    ruta = models.CharField(max_length=255)
+    estado_http = models.PositiveSmallIntegerField()
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+
+
+class Testimonio(models.Model):
+    nombre_publico = models.CharField(max_length=100)
+    texto = models.CharField(max_length=500)
+    consentimiento_publicacion = models.BooleanField(default=False)
+    activo = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.nombre_publico
+
+
+class PreguntaFrecuente(models.Model):
+    pregunta = models.CharField(max_length=200)
+    respuesta = models.TextField()
+    orden = models.PositiveSmallIntegerField(default=0)
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["orden", "pk"]
+
+    def __str__(self):
+        return self.pregunta

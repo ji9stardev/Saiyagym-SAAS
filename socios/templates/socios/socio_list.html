@@ -16,7 +16,7 @@
             <div class="col-sm-8 col-md-5">
                 <div class="input-group">
                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="q" value="{{ q }}" class="form-control border-start-0 ps-0" placeholder="Buscar por RUT, código, nombre o apellido">
+                    <input type="search" name="q" value="{{ q }}" class="form-control border-start-0 ps-0" aria-label="Buscar socios por RUT, código, nombre o apellido" placeholder="RUT, código o nombre del socio">
                 </div>
             </div>
             <div class="col-auto">
@@ -64,12 +64,11 @@
                             {% endif %}
                         </td>
                         <td class="text-end">
-                            <a href="{% url 'socio_detail' socio.pk %}" class="btn btn-sm btn-outline-secondary">Ver</a>
-                            <a href="{% url 'socio_update' socio.pk %}" class="btn btn-sm btn-outline-secondary">Editar</a>
+                            <a href="{% url 'socio_detail' socio.pk %}" class="btn btn-sm btn-outline-secondary" aria-label="Abrir ficha de {{ socio.nombre }} {{ socio.apellido }}">Abrir ficha <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></a>
                         </td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="5">{% include "socios/_empty_state.html" with icon="bi-people" text="No hay socios registrados todavía." %}</td></tr>
+                    <tr><td colspan="5">{% if q %}{% include "socios/_empty_state.html" with icon="bi-search" text="No encontramos socios con esa búsqueda. Prueba con otro nombre, RUT o código." %}{% else %}{% include "socios/_empty_state.html" with icon="bi-people" text="No hay socios registrados todavía. Usa Nuevo socio para registrar el primero." %}{% endif %}</td></tr>
                 {% endfor %}
             </tbody>
         </table>

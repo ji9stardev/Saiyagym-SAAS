@@ -1,5 +1,34 @@
 /* Comportamientos compartidos por las tres plantillas base. */
 (function () {
+    var main = document.querySelector('main');
+    if (main) {
+        main.id = 'contenido-principal';
+        main.tabIndex = -1;
+        if (!document.querySelector('.skip-link')) {
+            var salto = document.createElement('a');
+            salto.href = '#contenido-principal';
+            salto.className = 'skip-link';
+            salto.textContent = 'Ir al contenido';
+            document.body.prepend(salto);
+        }
+    }
+    document.querySelectorAll('.nav-link.active').forEach(function (a) {
+        a.setAttribute('aria-current', 'page');
+    });
+    document.querySelectorAll('.offcanvas').forEach(function (menu) {
+        var cabecera = document.createElement('div');
+        cabecera.className = 'offcanvas-header border-bottom';
+        var titulo = document.createElement('h2');
+        titulo.className = 'h6 mb-0';
+        titulo.textContent = 'Menú principal';
+        var cerrarMenu = document.createElement('button');
+        cerrarMenu.type = 'button';
+        cerrarMenu.className = 'btn-close';
+        cerrarMenu.setAttribute('data-bs-dismiss', 'offcanvas');
+        cerrarMenu.setAttribute('aria-label', 'Cerrar menú');
+        cabecera.append(titulo, cerrarMenu);
+        menu.prepend(cabecera);
+    });
     /* Tablas → tarjetas en el celular: cada celda toma como etiqueta el título de su columna. */
     document.querySelectorAll('table.table-cards').forEach(function (tabla) {
         // Un título solo para lectores de pantalla (visually-hidden) cuenta como columna de acciones.
@@ -59,27 +88,38 @@
         });
     });
 
-    /* Esqueleto de carga: al navegar desde el menú lateral (o un enlace con data-skeleton), si la
-       página siguiente tarda más de 150 ms el contenido se reemplaza por un esqueleto. */
+    /* Indicar la navegación conservando el contenido y el foco de la página actual. */
     document.addEventListener('click', function (e) {
         var a = e.target.closest('a[data-skeleton], .sidebar a.nav-link, .offcanvas a.nav-link');
         if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target === '_blank') return;
         var href = a.getAttribute('href') || '';
         if (!href || href.charAt(0) === '#' || a.hasAttribute('download')) return;
+        var url = new URL(a.href, location.href);
+        if (url.origin !== location.origin) return;
+        if (url.pathname === location.pathname && url.search === location.search) {
+            var menuActual = a.closest('.offcanvas');
+            if (menuActual && window.bootstrap) {
+                var instancia = bootstrap.Offcanvas.getInstance(menuActual);
+                if (instancia) instancia.hide();
+            }
+            return;
+        }
         var destino = document.querySelector(a.dataset.skeletonDestino || 'main');
         if (!destino) return;
         var menu = a.closest('.offcanvas');
         if (menu && window.bootstrap) { var oc = bootstrap.Offcanvas.getInstance(menu); if (oc) oc.hide(); }
         setTimeout(function () {
-            var html = '<div aria-busy="true" aria-label="Cargando">' +
-                '<div class="skeleton skeleton-line" style="width:40%;height:28px"></div>' +
-                '<div class="skeleton skeleton-line" style="width:25%"></div><div style="height:1rem"></div>';
-            for (var i = 0; i < 5; i++) html += '<div class="skeleton skeleton-card"></div>';
-            destino.innerHTML = html + '</div>';
+            if (document.querySelector('.navigation-progress')) return;
+            var indicador = document.createElement('div');
+            indicador.className = 'navigation-progress';
+            indicador.setAttribute('role', 'status');
+            indicador.setAttribute('aria-label', 'Abriendo página');
+            document.body.append(indicador);
+            setTimeout(function () { indicador.remove(); }, 10000);
         }, 150);
     });
-    // Si se vuelve con "atrás" a una página que quedó con el esqueleto, se recarga.
+    // Restaurar el indicador al volver desde otra página.
     window.addEventListener('pageshow', function (e) {
-        if (e.persisted && document.querySelector('[aria-busy="true"]')) location.reload();
+        document.querySelectorAll('.navigation-progress').forEach(function (n) { n.remove(); });
     });
 })();

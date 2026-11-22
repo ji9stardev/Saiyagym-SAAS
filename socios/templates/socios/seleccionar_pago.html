@@ -2,6 +2,7 @@
 {% load socios_extras %}
 {% block title %}Elige cómo pagar - Gimnasio{% endblock %}
 {% block content %}
+<p class="eyebrow">{% if es_inscripcion %}Tu inscripción / Paso 3 de 3{% else %}Tu membresía{% endif %}</p><section class="surface mb-4"><h1>Tu siguiente paso está listo.</h1><p>{% if es_inscripcion %}Tu cuenta fue creada. {% endif %}Confirma el pago para activar el acceso de tu membresía.</p><div class="list-row"><div><strong>{{ pago.membresia.plan.nombre }}</strong><small class="text-muted">{{ pago.membresia.plan.duracion_meses }} mes{{ pago.membresia.plan.duracion_meses|pluralize:'es' }}</small></div><strong class="receipt-total">${{ pago.monto|clp }}</strong></div></section>
 <div class="mb-4 pt-2">
     <h3 class="fw-bold mb-0">Elige cómo pagar</h3>
     <div class="text-muted">
@@ -14,7 +15,7 @@
         <div class="card stat-card h-100 text-center p-4">
             <i class="bi bi-cash-coin fs-1 mb-3" style="color: var(--primary);"></i>
             <h5 class="fw-bold">Efectivo</h5>
-            <p class="text-muted small flex-grow-1">Paga en recepción o directamente con tu coach.</p>
+            <p class="text-muted small flex-grow-1">Paga al personal autorizado en recepción.</p>
             <form method="post" action="{% url 'pago_efectivo' pago.pk %}">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-primary w-100">Elegir efectivo</button>

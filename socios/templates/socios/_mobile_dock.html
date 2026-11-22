@@ -1,0 +1,20 @@
+{% with pagina=request.resolver_match.url_name %}
+<nav class="mobile-dock" aria-label="Navegación principal móvil">
+{% if user.rol == 'socio' %}
+<a href="{% url 'mi_cuenta' %}" class="{% if pagina == 'mi_cuenta' %}active{% endif %}"><i class="bi bi-house-door"></i>Inicio</a>
+<a href="{% url 'mis_rutinas' %}" class="{% if pagina == 'mis_rutinas' or pagina == 'entrenamiento_activo' %}active{% endif %}"><i class="bi bi-lightning-charge"></i>Entrenar</a>
+<a href="{% url 'historial_entrenamientos' %}" class="{% if pagina == 'historial_entrenamientos' %}active{% endif %}"><i class="bi bi-graph-up"></i>Progreso</a>
+<a href="{% url 'mis_reservas' %}" class="{% if pagina == 'mis_reservas' %}active{% endif %}"><i class="bi bi-calendar2-week"></i>Reservas</a>
+<button type="button" data-bs-toggle="modal" data-bs-target="#qrModal"><i class="bi bi-qr-code"></i>Mi pase</button>
+{% elif user.rol == 'kinesiologo' or user.rol == 'nutricionista' %}
+<a href="{% if user.rol == 'kinesiologo' %}{% url 'panel_kinesiologo' %}{% else %}{% url 'panel_nutricionista' %}{% endif %}"><i class="bi bi-grid"></i>Panel</a>
+<a href="{% if user.rol == 'kinesiologo' %}{% url 'agenda_kinesiologo' %}{% else %}{% url 'agenda_nutricionista' %}{% endif %}"><i class="bi bi-calendar2-week"></i>Agenda</a>
+<a href="{% if user.rol == 'kinesiologo' %}{% url 'pacientes_kinesiologo' %}{% else %}{% url 'pacientes_nutricionista' %}{% endif %}"><i class="bi bi-people"></i>Pacientes</a>
+<a href="{% url 'disponibilidad' %}"><i class="bi bi-clock"></i>Horarios</a>
+<a href="{% url 'contacto_profesional' %}"><i class="bi bi-person"></i>Cuenta</a>
+{% elif user.rol == 'coach' %}
+<a href="{% url 'panel_entrenador' %}"><i class="bi bi-grid"></i>Panel</a><a href="{% url 'socio_list' %}"><i class="bi bi-people"></i>Alumnos</a><a href="{% url 'ejercicio_list' %}"><i class="bi bi-lightning-charge"></i>Ejercicios</a><a href="{% url 'rutina_create' %}"><i class="bi bi-plus-circle"></i>Rutina</a>
+{% else %}
+<a href="{% if es_recepcion %}{% url 'recepcion' %}{% else %}{% url 'dashboard' %}{% endif %}"><i class="bi bi-grid"></i>Panel</a><a href="{% url 'control_acceso' %}"><i class="bi bi-qr-code-scan"></i>Ingreso</a><a href="{% if es_recepcion %}{% url 'recepcion' %}{% else %}{% url 'socio_list' %}{% endif %}"><i class="bi bi-people"></i>Socios</a><a href="{% url 'agenda_operativa' %}"><i class="bi bi-calendar2-week"></i>Agenda</a>
+{% endif %}
+</nav>{% endwith %}

@@ -41,10 +41,18 @@ class CodigoSocioCleanMixin:
         return self.cleaned_data.get("codigo_socio") or None
 
 
-class SocioForm(CodigoSocioCleanMixin, forms.ModelForm):
+from .identidad import RutValidoMixin
+from .permisos import socios_del_operador
+
+
+class SocioForm(RutValidoMixin, CodigoSocioCleanMixin, forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['entrenador'].widget.attrs['class'] = 'form-select'
+
     class Meta:
         model = Usuario
-        fields = ["rut", "codigo_socio", "nombre", "apellido", "email", "telefono", "activo"]
+        fields = ["rut", "codigo_socio", "nombre", "apellido", "email", "telefono", "activo", "entrenador"]
         widgets = {
             "rut": forms.TextInput(attrs={"class": "form-control", "placeholder": "12345678-9"}),
             "codigo_socio": forms.TextInput(attrs={"class": "form-control", "placeholder": "Ej: 0245"}),
@@ -56,7 +64,7 @@ class SocioForm(CodigoSocioCleanMixin, forms.ModelForm):
         }
 
 
-class SocioCreateForm(CodigoSocioCleanMixin, UserCreationForm):
+class SocioCreateForm(RutValidoMixin, CodigoSocioCleanMixin, UserCreationForm):
     class Meta:
         model = Usuario
         fields = ["rut", "codigo_socio", "nombre", "apellido", "email", "telefono"]
@@ -78,12 +86,12 @@ class SocioCreateForm(CodigoSocioCleanMixin, UserCreationForm):
         return normalizar_whatsapp(self.cleaned_data.get("whatsapp"))
 
 
-class PersonalCreateForm(UserCreationForm):
+class PersonalCreateForm(RutValidoMixin, UserCreationForm):
     """Crea cuentas de kinesiólogo/nutricionista desde el panel admin."""
 
     class Meta:
         model = Usuario
-        fields = ["rut", "nombre", "apellido", "email", "telefono", "whatsapp", "rol"]
+        fields = ["rut", "nombre", "apellido", "email", "telefono", "whatsapp", "rol", "puede_registrar_cobros"]
         labels = {"whatsapp": "WhatsApp (opcional)"}
         widgets = {
             "rut": forms.TextInput(attrs={"class": "form-control", "placeholder": "12345678-9"}),
@@ -98,7 +106,8 @@ class PersonalCreateForm(UserCreationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["rol"].choices = [
-            (Usuario.Rol.COACH, "Coach (ve todo menos finanzas)"),
+            (Usuario.Rol.COACH, "Entrenador (alumnos asignados)"),
+            (Usuario.Rol.RECEPCIONISTA, "Recepcionista"),
             (Usuario.Rol.KINESIOLOGO, "Kinesiólogo"),
             (Usuario.Rol.NUTRICIONISTA, "Nutricionista"),
         ]
@@ -159,19 +168,6 @@ def validar_comprobante(comprobante, max_mb=5):
     if not cabecera.startswith(firma) or (extension == "webp" and cabecera[8:12] != b"WEBP"):
         raise forms.ValidationError("El archivo no parece ser una imagen o PDF válido.")
     return comprobante
-
-
-class EvaluacionFisicaForm(forms.ModelForm):
-    class Meta:
-        model = EvaluacionFisica
-        fields = ["fecha", "peso_kg", "grasa_porcentaje", "masa_muscular_kg", "notas"]
-        widgets = {
-            "fecha": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
-            "peso_kg": forms.NumberInput(attrs={"class": "form-control", "step": "0.1", "placeholder": "Ej: 78.5"}),
-            "grasa_porcentaje": forms.NumberInput(attrs={"class": "form-control", "step": "0.1", "placeholder": "Ej: 18.2"}),
-            "masa_muscular_kg": forms.NumberInput(attrs={"class": "form-control", "step": "0.1", "placeholder": "Ej: 34.0"}),
-            "notas": forms.TextInput(attrs={"class": "form-control", "placeholder": "Observaciones (opcional)"}),
-        }
 
 
 class PerfilKinesiologoForm(forms.ModelForm):
@@ -279,7 +275,7 @@ class PagoServicioKineForm(forms.ModelForm):
         fields = ["metodo_pago", "comprobante_pago"]
         widgets = {
             "metodo_pago": forms.RadioSelect(),
-            "comprobante_pago": forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".jpg,.jpeg,.png,.webp,.pdf"}),
+            "comprobante_pago": forms.FileInput(attrs={"class": "form-control", "accept": ".jpg,.jpeg,.png,.webp,.pdf"}),
         }
 
     def clean(self):
@@ -537,8 +533,13 @@ class PlanNutricionalForm(forms.ModelForm):
         return plan
 
 
-class RegistroDatosForm(forms.ModelForm):
+class RegistroDatosForm(RutValidoMixin, forms.ModelForm):
     """Paso 1 del registro público: datos personales, sin contraseña todavía."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['email'].required = True
+        self.fields['telefono'].required = True
 
     class Meta:
         model = Usuario
@@ -555,6 +556,8 @@ class RegistroDatosForm(forms.ModelForm):
 
 class CrearContrasenaForm(forms.Form):
     """Paso 2 del registro público: solo la contraseña de acceso."""
+
+    acepta_terminos = forms.BooleanField(label="Acepto los términos y la política de privacidad.", required=True)
 
     password1 = forms.CharField(
         label="Contraseña", widget=forms.PasswordInput(attrs={"class": "form-control"}),
@@ -582,7 +585,7 @@ class ComprobanteForm(forms.ModelForm):
         model = Pago
         fields = ["comprobante"]
         widgets = {
-            "comprobante": forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".jpg,.jpeg,.png,.webp,.pdf"}),
+            "comprobante": forms.FileInput(attrs={"class": "form-control", "accept": ".jpg,.jpeg,.png,.webp,.pdf"}),
         }
 
     def clean_comprobante(self):
@@ -654,15 +657,21 @@ class MiembroEquipoForm(forms.ModelForm):
 
 
 class ConfiguracionSitioForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre in ('hero_imagen', 'horas_cancelacion', 'terminos', 'privacidad'):
+            self.fields[nombre].widget.attrs['class'] = 'form-control'
+        for nombre in ('terminos', 'privacidad'):
+            self.fields[nombre].widget.attrs['rows'] = 5
+
     class Meta:
         model = ConfiguracionSitio
         fields = [
-            "nombre_gimnasio", "logo", "hero_titulo", "hero_subtitulo",
+            "nombre_gimnasio", "logo", "hero_imagen", "hero_titulo", "hero_subtitulo", "horas_cancelacion", "terminos", "privacidad",
             "quienes_somos", "horario_semana", "horario_finde",
             "instagram_url", "whatsapp",
             "direccion", "telefono_contacto", "email_contacto",
             "banco", "tipo_cuenta", "numero_cuenta", "titular_cuenta", "rut_titular", "email_transferencia",
-            "mercadopago_public_key", "mercadopago_access_token",
         ]
         widgets = {
             "nombre_gimnasio": forms.TextInput(attrs={"class": "form-control", "placeholder": "Iron Temple Gym"}),
@@ -683,8 +692,6 @@ class ConfiguracionSitioForm(forms.ModelForm):
             "titular_cuenta": forms.TextInput(attrs={"class": "form-control"}),
             "rut_titular": forms.TextInput(attrs={"class": "form-control"}),
             "email_transferencia": forms.EmailInput(attrs={"class": "form-control"}),
-            "mercadopago_public_key": forms.TextInput(attrs={"class": "form-control", "placeholder": "APP_USR-... (public key)"}),
-            "mercadopago_access_token": forms.TextInput(attrs={"class": "form-control", "placeholder": "APP_USR-... (access token)"}),
         }
 
 
@@ -716,9 +723,29 @@ class MembresiaForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["plan"].queryset = Plan.objects.filter(activo=True)
+        self.fields["usuario"].queryset = Usuario.objects.filter(rol=Usuario.Rol.SOCIO)
+
+    def clean(self):
+        datos = super().clean()
+        inicio, fin = datos.get("fecha_inicio"), datos.get("fecha_fin")
+        if inicio and fin and fin < inicio:
+            self.add_error("fecha_fin", "La fecha final debe ser igual o posterior al inicio.")
+        return datos
 
 
 class PagoForm(forms.ModelForm):
+    def clean(self):
+        datos = super().clean()
+        if datos.get("monto") is not None and datos["monto"] <= 0:
+            self.add_error("monto", "El monto debe ser mayor que cero.")
+        if datos.get("periodo") and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", datos["periodo"]):
+            self.add_error("periodo", "Usa un período válido en formato AAAA-MM.")
+        if self.instance.pk and (self.instance.huella_cobro or self.instance.mercadopago_payment_id) and self.changed_data:
+            raise forms.ValidationError("Este pago tiene un cobro en línea. Requiere conciliación antes de modificarlo.")
+        if datos.get("estado") == Pago.Estado.PAGADO and not datos.get("fecha_pago"):
+            self.add_error("fecha_pago", "Indica cuándo se recibió el pago.")
+        return datos
+
     class Meta:
         model = Pago
         fields = ["membresia", "periodo", "monto", "fecha_vencimiento", "fecha_pago", "estado"]
@@ -746,6 +773,10 @@ class EjercicioForm(forms.ModelForm):
 
 
 class RutinaForm(forms.ModelForm):
+    def __init__(self, *args, operador=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["usuario"].queryset = socios_del_operador(operador) if operador else Usuario.objects.filter(rol=Usuario.Rol.SOCIO)
+
     class Meta:
         model = Rutina
         fields = ["usuario", "nombre", "objetivo", "activa"]
@@ -822,12 +853,19 @@ RutinaEjercicioFormSet = inlineformset_factory(
 class SerieRegistradaForm(forms.ModelForm):
     class Meta:
         model = SerieRegistrada
-        fields = ["peso", "repeticiones", "completada"]
+        fields = ["peso", "repeticiones", "rpe", "completada"]
         widgets = {
             "peso": forms.NumberInput(attrs={"class": "form-control form-control-sm", "step": "0.5", "min": "0", "inputmode": "decimal"}),
             "repeticiones": forms.NumberInput(attrs={"class": "form-control form-control-sm", "min": "0", "inputmode": "numeric"}),
             "completada": forms.CheckboxInput(attrs={"class": "form-check-input set-check"}),
+            "rpe": forms.NumberInput(attrs={"class": "form-control", "min": "1", "max": "10", "inputmode": "numeric", "placeholder": "Opcional"}),
         }
+
+    def clean_peso(self):
+        peso = self.cleaned_data["peso"]
+        if peso < 0:
+            raise forms.ValidationError("El peso no puede ser negativo.")
+        return peso
 
 
 SerieRegistradaFormSet = modelformset_factory(

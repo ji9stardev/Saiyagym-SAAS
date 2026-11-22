@@ -2,6 +2,8 @@
 {% load socios_extras %}
 {% block title %}Mi progreso - Gimnasio{% endblock %}
 {% block content %}
+<p class="eyebrow">Entrenamiento / Mi progreso</p>
+<div class="split-layout mb-4"><section class="surface"><h2>Tu volumen de entrenamiento</h2><p class="text-muted">Peso × repeticiones en las últimas 12 sesiones.</p><div class="progress-bars">{% for punto in volumen_historial %}<div><small>{{ punto.volumen|clp }} kg</small><span style="height:{{ punto.alto }}%" title="{{ punto.fecha|date:'d/m' }}: {{ punto.volumen|clp }} kg"></span><small>{{ punto.fecha|date:'d/m' }}</small></div>{% empty %}<p class="text-muted">Completa una sesión para empezar a ver tu evolución.</p>{% endfor %}</div></section><section class="surface"><h2>Tu ritmo semanal</h2>{% for semana in frecuencia_semanal %}<div class="list-row"><span>Semana del {{ semana.fecha|date:'d M' }}</span><strong>{{ semana.sesiones }} sesiones</strong></div>{% endfor %}<p class="text-muted mt-3 mb-0">{{ asistencias_mes }} ingresos al gimnasio este mes.</p></section></div>
 <div class="mb-4 pt-2">
     <h3 class="fw-bold mb-0">Mi progreso</h3>
     <div class="text-muted">Tus récords, tu evolución física y tu historial de entrenamientos.</div>

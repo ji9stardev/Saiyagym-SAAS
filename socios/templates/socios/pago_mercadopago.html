@@ -84,6 +84,10 @@
 <script>
     const mp = new MercadoPago("{{ mercadopago_public_key }}", { locale: "es-CL" });
 
+    let payloadPendiente = null;
+    let enviando = false;
+    let pagoConfirmado = false;
+
     const cardForm = mp.cardForm({
         amount: "{{ mp_monto|floatformat:0 }}",
         iframe: true,
@@ -105,7 +109,12 @@
             },
             onSubmit: (event) => {
                 event.preventDefault();
+                if (enviando || pagoConfirmado) return;
+                enviando = true;
+                const boton = document.getElementById("form-checkout__submit");
+                boton.disabled = true;
                 document.getElementById("mp-error").hidden = true;
+                document.getElementById("mp-pending").hidden = true;
 
                 const {
                     paymentMethodId: payment_method_id,
@@ -117,31 +126,38 @@
                     identificationType,
                 } = cardForm.getCardFormData();
 
+                // Keep the identical request in memory after a network failure.
+                // Card information is never written to browser storage.
+                if (!payloadPendiente) {
+                    payloadPendiente = {
+                        token, issuer_id, payment_method_id, installments,
+                        payer: {
+                            email,
+                            identification: { type: identificationType, number: identificationNumber },
+                        },
+                    };
+                }
                 fetch("{{ mp_procesar_url }}", {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                         "X-CSRFToken": "{{ csrf_token }}",
                     },
-                    body: JSON.stringify({
-                        token,
-                        issuer_id,
-                        payment_method_id,
-                        installments,
-                        payer: {
-                            email,
-                            identification: { type: identificationType, number: identificationNumber },
-                        },
-                    }),
+                    body: JSON.stringify(payloadPendiente),
                 })
-                    .then((r) => r.json())
+                    .then(async (r) => ({ ...await r.json(), httpStatus: r.status }))
                     .then((data) => {
-                        if (data.error) {
+                        if (data.error || data.status === "rejected" || data.status === "cancelled") {
+                            if (data.httpStatus === 400 || data.status === "rejected" || data.status === "cancelled") {
+                                payloadPendiente = null;
+                            }
                             const box = document.getElementById("mp-error");
-                            box.textContent = data.error;
+                            box.textContent = data.error || "El pago fue rechazado. Revisa los datos o usa otra tarjeta.";
                             box.hidden = false;
                             return;
                         }
+                        pagoConfirmado = true;
+                        payloadPendiente = null;
                         if (data.status === "approved") {
                             document.getElementById("mp-success").hidden = false;
                             setTimeout(() => { window.location.href = "{{ mp_exito_url }}"; }, 1500);
@@ -151,8 +167,12 @@
                     })
                     .catch(() => {
                         const box = document.getElementById("mp-error");
-                        box.textContent = "No pudimos conectar con Mercado Pago. Intenta nuevamente.";
+                        box.textContent = "No pudimos confirmar el pago. Reintenta desde esta pantalla para consultar el mismo cobro.";
                         box.hidden = false;
+                    })
+                    .finally(() => {
+                        enviando = false;
+                        boton.disabled = pagoConfirmado;
                     });
             },
             onFetching: () => {

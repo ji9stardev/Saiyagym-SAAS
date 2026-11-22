@@ -36,11 +36,14 @@
         </div>
         {% if rol_requerido == 'kinesiologo' %}
             <div class="d-flex gap-2 flex-wrap">
-                <a href="{% url 'configuracion_kinesiologo' %}" class="btn btn-outline-secondary"><i class="bi bi-cash-stack me-1"></i>Mis tarifas</a>
-                <a href="{% url 'pagos_pendientes_kine' %}" class="btn btn-primary"><i class="bi bi-inbox me-1"></i>Pagos por aprobar</a>
+                <a href="{% url 'configuracion_kinesiologo' %}" class="btn btn-outline-secondary"><i class="bi bi-cash-stack me-1" aria-hidden="true"></i>Mis tarifas</a>
+                <a href="{% url 'agenda_kinesiologo' %}" class="btn btn-primary"><i class="bi bi-calendar-week me-1" aria-hidden="true"></i>Abrir agenda</a>
             </div>
         {% elif user.rol == 'nutricionista' %}
-            <a href="{% url 'contacto_profesional' %}" class="btn btn-outline-secondary"><i class="bi bi-whatsapp me-1"></i>Mi contacto</a>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{% url 'contacto_profesional' %}" class="btn btn-outline-secondary"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Mi contacto</a>
+                <a href="{% url 'agenda_nutricionista' %}" class="btn btn-primary"><i class="bi bi-calendar-week me-1" aria-hidden="true"></i>Abrir agenda</a>
+            </div>
         {% endif %}
     </header>
 

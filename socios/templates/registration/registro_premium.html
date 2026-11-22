@@ -1,0 +1,62 @@
+{% extends 'registration/auth_shell.html' %}
+{% load socios_extras %}
+{% block title %}Inscripción{% endblock %}
+{% block content %}
+
+<nav aria-label="Pasos del registro">
+  <ol class="auth-steps">
+    <li aria-current="step">01 / Tus datos</li>
+    <li>02 / Seguridad</li>
+    <li>03 / Membresía y pago</li>
+  </ol>
+</nav>
+
+<p class="eyebrow">Empecemos por ti</p>
+<h1>Tu nueva etapa.</h1>
+<p>Completa tus datos para crear tu cuenta de socio.</p>
+
+{% if plan %}
+  <div class="plan-mini">
+    <div>
+      <strong>{{ plan.nombre }}</strong><br>
+      <small>{{ plan.duracion_meses }} mes{{ plan.duracion_meses|pluralize:'es' }}</small>
+    </div>
+    <strong>${{ plan.precio|clp }}</strong>
+  </div>
+
+  <form method="post" novalidate aria-labelledby="registro-heading">
+    {% csrf_token %}
+    <input type="hidden" name="plan" value="{{ plan.pk }}">
+
+    {% if form.non_field_errors %}
+      <div class="auth-error" role="alert">{{ form.non_field_errors|join:" " }}</div>
+    {% endif %}
+
+    {% for field in form %}
+      <div class="auth-field">
+        <label for="{{ field.id_for_label }}">
+          {{ field.label }}
+          {% if field.field.required %}<span aria-hidden="true"> *</span>{% endif %}
+        </label>
+        {{ field }}
+        {% if field.help_text %}
+          <div class="help" id="{{ field.id_for_label }}-help">{{ field.help_text|safe }}</div>
+        {% endif %}
+        {% for error in field.errors %}
+          <div class="field-error" role="alert" style="display:block">
+            <span role="img" aria-label="Error">⚠</span> {{ error }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+
+    <button type="submit" class="button">Continuar a seguridad</button>
+  </form>
+  <a href="{% url 'inicio' %}#planes" class="button secondary">Elegir otra membresía</a>
+
+{% else %}
+  <p class="auth-error" role="alert">Primero elige la membresía que mejor se adapta a ti.</p>
+  <a class="button" href="{% url 'inicio' %}#planes">Ver membresías</a>
+{% endif %}
+
+{% endblock %}

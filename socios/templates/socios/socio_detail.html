@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load socios_extras %}
 {% block title %}{{ socio }} - Gimnasio{% endblock %}
-{% block content %}
+{% block content %}<p class="text-muted">Entrenador asignado: {{ socio.entrenador.nombre|default:"Sin asignar" }} {{ socio.entrenador.apellido }}</p>
 <div class="page-header d-flex justify-content-between align-items-start flex-wrap gap-3">
     <div class="d-flex align-items-center gap-3">
         <span class="avatar-sm" style="width:52px; height:52px; font-size:1.1rem;">{{ socio|initials }}</span>
@@ -11,13 +11,13 @@
         </div>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-        <a href="{% url 'socio_update' socio.pk %}" class="btn btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Editar</a>
+        {% if es_admin %}<a href="{% url 'socio_update' socio.pk %}" class="btn btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Editar</a>
         <form method="post" action="{% url 'restablecer_contrasena' socio.pk %}" class="m-0" data-no-loading onsubmit="return confirm('¿Generar una contraseña nueva para {{ socio.nombre|escapejs }}? La actual dejará de funcionar.');">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1"></i>Nueva contraseña</button>
         </form>
-        <a href="{% url 'rutina_create' %}?socio={{ socio.pk }}" class="btn btn-outline-primary"><i class="bi bi-lightning-charge me-1"></i>Asignar rutina</a>
+        {% endif %}<a href="{% url 'rutina_create' %}?socio={{ socio.pk }}" class="btn btn-outline-primary"><i class="bi bi-lightning-charge me-1"></i>Asignar rutina</a>
         {% if ver_finanzas %}<a href="{% url 'membresia_create' %}?socio={{ socio.pk }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Asignar membresía</a>{% endif %}
     </div>
 </div>
@@ -49,7 +49,7 @@
     </div>
 </div>
 
-<section class="card stat-card mb-4" aria-labelledby="evalTitulo">
+{% if es_coach %}<section class="card stat-card mb-4" aria-labelledby="evalTitulo">
     <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2 flex-wrap">
         <span id="evalTitulo">Evaluación</span>
         <span class="d-flex gap-2">
@@ -77,7 +77,7 @@
             </div>
         {% endif %}
     </div>
-</section>
+</section>{% endif %}
 
 <div class="card stat-card mb-4">
     <div class="card-header bg-white">Rutinas</div>

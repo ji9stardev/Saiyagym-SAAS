@@ -1,0 +1,359 @@
+{
+  "date": "2026-11-21T02:25:00.468Z",
+  "shots": [
+    {
+      "file": "01-portada.png",
+      "title": "Portada premium",
+      "url": "http://127.0.0.1:8765/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "02-login.png",
+      "title": "Acceso a la plataforma",
+      "url": "http://127.0.0.1:8765/login/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "03-registro.png",
+      "title": "Inscripción · Datos personales",
+      "url": "http://127.0.0.1:8765/registro/?plan=1",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "04-administracion.png",
+      "title": "Centro de operaciones",
+      "url": "http://127.0.0.1:8765/panel/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "05-reportes.png",
+      "title": "Reportes financieros",
+      "url": "http://127.0.0.1:8765/reportes/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "06-recepcion.png",
+      "title": "Recepción y consulta de socios",
+      "url": "http://127.0.0.1:8765/recepcion/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "07-ingreso.png",
+      "title": "Ingreso verificado en recepción",
+      "url": "http://127.0.0.1:8765/acceso/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "08-entrenador.png",
+      "title": "Panel del entrenador",
+      "url": "http://127.0.0.1:8765/panel-entrenador/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "09-socio.png",
+      "title": "Inicio del socio",
+      "url": "http://127.0.0.1:8765/mi-cuenta/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "10-pase.png",
+      "title": "Pase temporal firmado",
+      "url": "http://127.0.0.1:8765/mi-cuenta/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "11-entrenamiento.png",
+      "title": "Entrenamiento con guardado automático",
+      "url": "http://127.0.0.1:8765/entrenamiento/6/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "12-reservas.png",
+      "title": "Disponibilidad y reservas del socio",
+      "url": "http://127.0.0.1:8765/mis-reservas/?profesional=2&fecha=2026-11-24",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "13-kinesiologia.png",
+      "title": "Panel de kinesiología",
+      "url": "http://127.0.0.1:8765/panel-kinesiologo/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "14-agenda.png",
+      "title": "Agenda y solicitudes pendientes",
+      "url": "http://127.0.0.1:8765/panel-kinesiologo/agenda/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "15-disponibilidad.png",
+      "title": "Horarios publicados por el profesional",
+      "url": "http://127.0.0.1:8765/mi-disponibilidad/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "16-nutricion.png",
+      "title": "Panel de nutrición",
+      "url": "http://127.0.0.1:8765/panel-nutricionista/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "17-portada-movil.png",
+      "title": "Portada en móvil",
+      "url": "http://127.0.0.1:8765/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "18-socio-movil.png",
+      "title": "Inicio del socio en móvil",
+      "url": "http://127.0.0.1:8765/mi-cuenta/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "19-reservas-movil.png",
+      "title": "Reservas en móvil",
+      "url": "http://127.0.0.1:8765/mis-reservas/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "20-recepcion-movil.png",
+      "title": "Recepción en móvil",
+      "url": "http://127.0.0.1:8765/recepcion/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "21-agenda-tablet.png",
+      "title": "Agenda en tablet",
+      "url": "http://127.0.0.1:8765/panel-kinesiologo/agenda/",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      }
+    },
+    {
+      "file": "22-entrenamiento-movil.png",
+      "title": "Entrenamiento en móvil",
+      "url": "http://127.0.0.1:8765/entrenamiento/6/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "23-progreso-movil.png",
+      "title": "Progreso y constancia en móvil",
+      "url": "http://127.0.0.1:8765/entrenamiento/historial/",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "24-registro-seguridad.png",
+      "title": "Inscripción · Seguridad y consentimiento",
+      "url": "http://127.0.0.1:8765/registro/contrasena/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "file": "25-registro-pago.png",
+      "title": "Inscripción · Membresía y método de pago",
+      "url": "http://127.0.0.1:8765/pagos/23/metodo/",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    }
+  ],
+  "errors": [],
+  "checks": [
+    {
+      "screen": "01-portada",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "02-login",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "03-registro",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "04-administracion",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "05-reportes",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "06-recepcion",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "07-ingreso",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "08-entrenador",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "09-socio",
+      "noHorizontalOverflow": true
+    },
+    {
+      "qrOpaco": true
+    },
+    {
+      "screen": "10-pase",
+      "noHorizontalOverflow": true
+    },
+    {
+      "autoGuardadoRpe": true
+    },
+    {
+      "pausaPersistente": true
+    },
+    {
+      "screen": "11-entrenamiento",
+      "noHorizontalOverflow": true
+    },
+    {
+      "guardarYSalir": true
+    },
+    {
+      "screen": "12-reservas",
+      "noHorizontalOverflow": true
+    },
+    {
+      "reservaDesdeInterfaz": true
+    },
+    {
+      "screen": "13-kinesiologia",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "14-agenda",
+      "noHorizontalOverflow": true
+    },
+    {
+      "confirmacionDesdeInterfaz": true
+    },
+    {
+      "screen": "15-disponibilidad",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "16-nutricion",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "17-portada-movil",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "18-socio-movil",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "19-reservas-movil",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "20-recepcion-movil",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "21-agenda-tablet",
+      "noHorizontalOverflow": true
+    },
+    {
+      "accionesMovilesLegibles": true
+    },
+    {
+      "screen": "22-entrenamiento-movil",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "23-progreso-movil",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "24-registro-seguridad",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "25-registro-pago",
+      "noHorizontalOverflow": true
+    },
+    {
+      "inscripcionCompleta": true,
+      "datosConservadosAlVolver": true,
+      "pagoEfectivoSiguePendiente": true
+    }
+  ]
+}

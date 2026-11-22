@@ -25,12 +25,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # DEBUG viene apagado por defecto: en desarrollo se enciende con DEBUG=True en el .env.
 DEBUG = config('DEBUG', default=False, cast=bool)
 
-# La clave secreta es obligatoria en producción; solo en desarrollo hay una de respaldo.
+# Sin claves compartidas de respaldo, también en desarrollo.
 SECRET_KEY = config('SECRET_KEY', default='')
 if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured('Falta SECRET_KEY en el .env (obligatoria con DEBUG=False).')
-    SECRET_KEY = 'django-insecure-solo-para-desarrollo'
+    raise ImproperlyConfigured('Falta SECRET_KEY en el entorno o .env.')
+if not DEBUG and (len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or SECRET_KEY.startswith('django-insecure-')):
+    raise ImproperlyConfigured('Configura una SECRET_KEY aleatoria de al menos 50 caracteres para producción.')
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
 # Dominios desde los que se envían formularios en producción, con esquema: https://gimnasio.cl
@@ -79,6 +79,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'socios.middleware.ProteccionSolicitudesMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -167,6 +168,30 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # https://www.mercadopago.cl/developers
 
 MERCADOPAGO_ACCESS_TOKEN = config('MERCADOPAGO_ACCESS_TOKEN', default='')
+MERCADOPAGO_PUBLIC_KEY = config('MERCADOPAGO_PUBLIC_KEY', default='')
+MERCADOPAGO_WEBHOOK_SECRET = config('MERCADOPAGO_WEBHOOK_SECRET', default='')
+if not DEBUG and MERCADOPAGO_ACCESS_TOKEN and not (
+    MERCADOPAGO_PUBLIC_KEY and MERCADOPAGO_WEBHOOK_SECRET
+):
+    raise ImproperlyConfigured('Mercado Pago requiere PUBLIC_KEY y WEBHOOK_SECRET en producción.')
+
+# Ventana fija compartida entre procesos mediante PostgreSQL.
+RATE_LIMIT_WINDOW_SECONDS = 300
+RATE_LIMIT_AUTH_IP = 60
+RATE_LIMIT_AUTH_ACCOUNT = 10
+RATE_LIMIT_PAYMENT = 20
+MESSAGE_STORAGE = 'django.contrib.messages.storage.session.SessionStorage'
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+PRIVATE_ROOT = BASE_DIR / 'privado'
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'eventos': {'format': '{message}', 'style': '{'}},
+    'handlers': {'seguridad': {'class': 'logging.StreamHandler', 'formatter': 'eventos'}},
+    'loggers': {'socios.auditoria': {'handlers': ['seguridad'], 'level': 'INFO', 'propagate': False}},
+}
 
 
 # Email
@@ -188,6 +213,8 @@ if config('EMAIL_HOST', default=''):
         },
     }
 else:
+    if not DEBUG:
+        raise ImproperlyConfigured('Configura EMAIL_HOST para recuperar contraseñas en producción.')
     MAILERS = {
         'default': {
             'BACKEND': 'django.core.mail.backends.console.EmailBackend',

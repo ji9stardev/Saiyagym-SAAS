@@ -1,0 +1,9 @@
+{% extends "member_base.html" %}{% load socios_extras %}
+{% block title %}Estado del pago · SaiyaGym{% endblock %}
+{% block content %}
+<section class="surface"><p class="eyebrow">Tu membresía / Pago</p><h1>{{ pago.get_estado_display }}</h1>
+<p>{{ pago.membresia.plan.nombre }} · ${{ pago.monto|clp }}</p>
+<p>Este pago tiene un reembolso o una disputa. Consulta con administración antes de realizar otro pago.</p>
+{% if pago.monto_reembolsado %}<p>Importe reembolsado: <strong>${{ pago.monto_reembolsado|clp }}</strong>.</p>{% endif %}
+<a class="btn btn-outline-primary" href="{% url 'mi_cuenta' %}">Volver a mi cuenta</a></section>
+{% endblock %}

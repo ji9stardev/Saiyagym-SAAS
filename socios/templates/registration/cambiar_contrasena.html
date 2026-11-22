@@ -3,11 +3,53 @@
 {% block content %}
 <h1>Cambiar contraseña</h1>
 <p class="lead">Escribe tu contraseña actual y luego la nueva dos veces.</p>
+
 <form method="post" novalidate>
   {% csrf_token %}
-  {% if form.non_field_errors %}<div class="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
-  {% for campo in form %}{% include "registration/_campo_auth.html" %}{% endfor %}
+  {% if form.non_field_errors %}
+    <div class="alert" role="alert">{{ form.non_field_errors|join:" " }}</div>
+  {% endif %}
+
+  {% for campo in form %}
+    <div class="field">
+      <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+      {% if campo.help_text %}
+        <div class="help" id="{{ campo.id_for_label }}-help">{{ campo.help_text|safe }}</div>
+      {% endif %}
+      <div class="pw-wrapper">
+        {{ campo }}
+        <button
+          type="button"
+          class="pw-toggle"
+          aria-pressed="false"
+          aria-label="Mostrar contraseña"
+          aria-describedby="{{ campo.id_for_label }}-toggle-warn"
+        >
+          <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+            <line x1="1" y1="1" x2="23" y2="23"/>
+          </svg>
+        </button>
+      </div>
+      <span id="{{ campo.id_for_label }}-toggle-warn" class="visually-hidden">
+        Advertencia: esto mostrará tu contraseña en pantalla.
+      </span>
+      {% for e in campo.errors %}
+        <div class="field-error" role="alert" style="display:block">
+          <span role="img" aria-label="Error">⚠</span> {{ e }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
   <button type="submit" class="btn">Guardar contraseña</button>
 </form>
-<div class="foot"><a href="javascript:history.back()">Volver</a></div>
+
+<div class="foot">
+  <a href="{% url 'mi_cuenta' %}">Volver a mi cuenta</a>
+</div>
 {% endblock %}
